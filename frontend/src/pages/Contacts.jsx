@@ -63,7 +63,7 @@ export default function Contacts() {
     <>
       <PageHeader eyebrow="Ventas · Directorio" title="Clientes y proveedores"
         subtitle="Con su RNC o cédula registrado, los reportes 606 y 607 salen completos."
-        actions={can('operator') && <button className="btn-primary" onClick={() => setEditing({})}><Plus size={16} /> Nuevo contacto</button>} />
+        actions={can('operator', 'contactos') && <button className="btn-primary" onClick={() => setEditing({})}><Plus size={16} /> Nuevo contacto</button>} />
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <Tabs tabs={[['', 'Todos'], ['customer', 'Clientes'], ['supplier', 'Proveedores']]} value={kind} onChange={setKind} />
         <div className="relative w-full sm:w-72">
@@ -72,7 +72,7 @@ export default function Contacts() {
         </div>
       </div>
       <div className="card overflow-hidden">
-        {loading ? <Loading /> : !data.length ? <Empty icon={Users} title="Sin contactos" text="Agrega tus clientes y proveedores." /> : (
+        {loading ? <Loading /> : !data?.length ? <Empty icon={Users} title="Sin contactos" text="Agrega tus clientes y proveedores." /> : (
           <div className="overflow-x-auto">
             <table className="ledger min-w-[720px]">
               <thead><tr><th>Nombre</th><th>RNC / Cédula</th><th>Contacto</th><th className="r">Te deben</th><th className="r">Les debes</th><th /></tr></thead>
@@ -86,7 +86,7 @@ export default function Contacts() {
                     <td className="r">{c.payable > 0 ? <Money value={c.payable} className="font-semibold text-danger" /> : <span className="text-text-faint">—</span>}</td>
                     <td className="r w-44 whitespace-nowrap">
                       <Link to={`/clientes/${c.id}/estado`} className="btn-ghost btn-sm" title="Estado de cuenta"><ScrollText size={14} /> Estado de cuenta</Link>
-                      {can('operator') && <button className="btn-ghost btn-sm" onClick={() => setEditing(c)}><Pencil size={14} /></button>}
+                      {can('operator', 'contactos') && <button className="btn-ghost btn-sm" onClick={() => setEditing(c)}><Pencil size={14} /></button>}
                     </td>
                   </tr>
                 ))}

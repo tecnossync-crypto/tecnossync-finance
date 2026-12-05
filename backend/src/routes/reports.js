@@ -2,6 +2,7 @@
 const router = require('express').Router();
 const { query } = require('../db');
 const { AppError, round } = require('../lib/accounting');
+const { contactScope } = require('../middleware/perms');
 
 const NATURE = `CASE WHEN a.type IN ('asset','cost','expense') THEN jl.debit - jl.credit ELSE jl.credit - jl.debit END`;
 const range = (q) => ({ from: q.from || '1900-01-01', to: q.to || '2999-12-31' });
@@ -71,7 +72,8 @@ router.get('/aging/:kind', async (req, res) => {
     : `SELECT e.id, e.description AS doc, e.ncf, e.date, e.due_date, c.name AS contact, (e.total - e.itbis_retained - e.isr_retained - e.paid) AS balance
          FROM expenses e LEFT JOIN contacts c ON c.id=e.contact_id
         WHERE e.company_id=$1 AND e.status IN ('pending','partial')`;
-  const { rows } = await query(`${sql} ORDER BY date`, [req.cid]);
+  const vals = [req.cid];
+  const { rows } = await query(`${sql} AND ${contactScope(req, isAR ? 'i.contact_id' : 'e.contact_id', vals)} ORDER BY date`, vals);
   const now = new Date();
   const buckets = { current: 0, d30: 0, d60: 0, d90: 0, d90p: 0 };
   const items = rows.map((r) => {

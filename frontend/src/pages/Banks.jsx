@@ -101,8 +101,8 @@ export default function Banks() {
     <>
       <PageHeader eyebrow="Tesorería" title="Bancos y caja" subtitle="Saldos en tiempo real, calculados desde la contabilidad."
         actions={<>
-          {can('operator') && <button className="btn-outline" onClick={() => setMoving(true)}><ArrowLeftRight size={16} /> Movimiento</button>}
-          {can('accountant') && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> Nueva cuenta</button>}
+          {can('operator', 'bancos') && <button className="btn-outline" onClick={() => setMoving(true)}><ArrowLeftRight size={16} /> Movimiento</button>}
+          {can('accountant', 'bancos') && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> Nueva cuenta</button>}
         </>} />
 
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-6">

@@ -2,6 +2,7 @@
 const router = require('express').Router();
 const { query } = require('../db');
 const { round, AppError } = require('../lib/accounting');
+const { assertContact } = require('../middleware/perms');
 
 // Cargos y abonos del contacto. Cliente: facturas (+), notas de crédito y cobros (−).
 // Proveedor: gastos/compras (+) y pagos (−). Los montos son netos de retenciones.
@@ -42,6 +43,7 @@ const OPEN = {
 const ORDER = { invoice: 0, expense: 0, credit_note: 1, payment: 2 };
 
 router.get('/:id/statement', async (req, res) => {
+  assertContact(req, req.params.id);
   const { rows: [contact] } = await query('SELECT * FROM contacts WHERE id=$1 AND company_id=$2', [req.params.id, req.cid]);
   if (!contact) throw new AppError(404, 'Contacto no encontrado');
   const side = req.query.side === 'supplier' || (!req.query.side && contact.kind === 'supplier') ? 'supplier' : 'customer';

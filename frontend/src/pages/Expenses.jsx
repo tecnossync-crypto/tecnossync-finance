@@ -178,8 +178,8 @@ function ExpenseDetail({ id, onClose, onChanged }) {
   return (
     <Modal open={!!id} onClose={onClose} title="Detalle del gasto" wide
       footer={e && <>
-        {can('accountant') && e.status !== 'void' && <button className="btn-danger mr-auto" onClick={async () => { await api.post(`/expenses/${id}/void`); toast('Gasto anulado'); reload(); onChanged(); }}><Ban size={15} /> Anular</button>}
-        {['pending', 'partial'].includes(e.status) && can('operator') && <button className="btn-brand" onClick={() => setPaying(true)}><Wallet size={15} /> Registrar pago</button>}
+        {can('accountant', 'gastos') && e.status !== 'void' && <button className="btn-danger mr-auto" onClick={async () => { await api.post(`/expenses/${id}/void`); toast('Gasto anulado'); reload(); onChanged(); }}><Ban size={15} /> Anular</button>}
+        {['pending', 'partial'].includes(e.status) && can('operator', 'gastos') && <button className="btn-brand" onClick={() => setPaying(true)}><Wallet size={15} /> Registrar pago</button>}
         <button className="btn-outline" onClick={onClose}>Cerrar</button>
       </>}>
       {!e ? <Loading /> : (
@@ -206,7 +206,7 @@ function ExpenseDetail({ id, onClose, onChanged }) {
                 <div>
                   <FileImage size={22} className="mx-auto text-text-faint" />
                   <p className="text-text-muted text-[13px] mt-2">Sin comprobante adjunto</p>
-                  {can('operator') && <label className="btn-outline btn-sm mt-3 cursor-pointer">Adjuntar<input type="file" accept="image/*,application/pdf" className="hidden" onChange={(ev) => ev.target.files[0] && attach(ev.target.files[0])} /></label>}
+                  {can('operator', 'gastos') && <label className="btn-outline btn-sm mt-3 cursor-pointer">Adjuntar<input type="file" accept="image/*,application/pdf" className="hidden" onChange={(ev) => ev.target.files[0] && attach(ev.target.files[0])} /></label>}
                 </div>
               </div>
             )}
@@ -234,7 +234,7 @@ export default function Expenses() {
     <>
       <PageHeader eyebrow="Gastos · Compras" title="Gastos y compras"
         subtitle="Sube el comprobante, elige la categoría y listo: queda contabilizado y listo para el 606."
-        actions={can('operator') && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> Registrar gasto</button>} />
+        actions={can('operator', 'gastos') && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> Registrar gasto</button>} />
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <Tabs tabs={[['', 'Todos'], ['open', 'Por pagar'], ['paid', 'Pagados'], ['void', 'Anulados']]} value={status} onChange={(v) => setParams(v ? { estado: v } : {})} />
         <div className="relative w-full sm:w-72">
@@ -245,7 +245,7 @@ export default function Expenses() {
       <div className="card overflow-hidden">
         {loading ? <Loading /> : !data.length ? (
           <Empty icon={Receipt} title="Sin gastos registrados" text="Registra tu primer gasto con su comprobante."
-            action={can('operator') && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> Registrar gasto</button>} />
+            action={can('operator', 'gastos') && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> Registrar gasto</button>} />
         ) : (
           <div className="overflow-x-auto">
             <table className="ledger min-w-[760px]">

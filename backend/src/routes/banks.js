@@ -1,5 +1,6 @@
 // Bancos, caja y movimientos (depósitos, retiros, transferencias)
 const router = require('express').Router();
+const { level } = require('../middleware/perms');
 const { query, tx } = require('../db');
 const { allow } = require('../middleware/auth');
 const { round, AppError, postEntry, accountByKey } = require('../lib/accounting');
@@ -17,6 +18,8 @@ router.get('/', async (req, res) => {
     `SELECT b.*, a.code AS account_code, ${BALANCE} AS balance, ${BALANCE_FX} AS balance_fx FROM bank_accounts b JOIN accounts a ON a.id=b.account_id
       WHERE b.company_id=$1 AND b.active ORDER BY b.kind, b.name`, [req.cid]
   );
+  // quien no tiene acceso a Bancos solo ve las cuentas para elegirlas al cobrar o pagar, sin saldos
+  if (level(req, 'bancos') === 'none') return res.json(rows.map(({ balance, balance_fx, ...b }) => b));
   res.json(rows);
 });
 

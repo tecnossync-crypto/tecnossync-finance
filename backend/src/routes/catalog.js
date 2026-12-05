@@ -2,6 +2,7 @@
 const router = require('express').Router();
 const { query } = require('../db');
 const { allow } = require('../middleware/auth');
+const { assertContact } = require('../middleware/perms');
 
 router.get('/contacts', async (req, res) => {
   const { kind, q } = req.query;
@@ -9,6 +10,7 @@ router.get('/contacts', async (req, res) => {
   if (kind === 'customer') where += ` AND kind IN ('customer','both')`;
   if (kind === 'supplier') where += ` AND kind IN ('supplier','both')`;
   if (q) { vals.push(`%${q}%`); where += ` AND (name ILIKE $${vals.length} OR tax_id ILIKE $${vals.length})`; }
+  if (req.allowedContacts) { vals.push(req.allowedContacts); where += ` AND id = ANY($${vals.length}::int[])`; }
   const { rows } = await query(
     `SELECT c.*,
        (SELECT COALESCE(SUM((total - itbis_retained - isr_retained - paid) * exchange_rate),0) FROM invoices i WHERE i.contact_id=c.id AND i.company_id=c.company_id AND i.doc_type='invoice' AND i.status IN ('issued','partial')) AS receivable,
@@ -33,6 +35,7 @@ router.post('/contacts', allow('operator'), async (req, res) => {
 });
 
 router.put('/contacts/:id', allow('operator'), async (req, res) => {
+  assertContact(req, req.params.id);
   const v = CONTACT.map((f) => req.body[f] ?? null);
   const { rows: [c] } = await query(
     `UPDATE contacts SET ${CONTACT.map((f, i) => `${f}=COALESCE($${i + 3},${f})`).join(',')} WHERE id=$1 AND company_id=$2 RETURNING *`,
@@ -43,6 +46,7 @@ router.put('/contacts/:id', allow('operator'), async (req, res) => {
 });
 
 router.delete('/contacts/:id', allow('accountant'), async (req, res) => {
+  assertContact(req, req.params.id);
   try {
     await query('DELETE FROM contacts WHERE id=$1 AND company_id=$2', [req.params.id, req.cid]);
     res.json({ ok: true });

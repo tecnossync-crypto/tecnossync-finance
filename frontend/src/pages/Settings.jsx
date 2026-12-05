@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Trash2, Upload, Plus, UserPlus } from 'lucide-react';
+import { Trash2, Upload, Plus, UserPlus, ShieldCheck } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { date } from '../lib/format';
-import { NCF_ALL, ROLES } from '../lib/constants';
-import { Badge, Card, ErrorBox, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, Toggle, useData, useToast } from '../components/ui';
+import { NCF_ALL, ROLES, MODULES, PERM_LEVELS } from '../lib/constants';
+import { Badge, Card, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Tabs, Textarea, Toggle, useData, useToast, cx } from '../components/ui';
 
 export default function Settings() {
   const { company } = useAuth();
@@ -157,51 +157,156 @@ function NcfSettings() {
   );
 }
 
+const ALL_EDIT = Object.fromEntries(MODULES.map(([k]) => [k, 'edit']));
+// Punto de partida sugerido para un contador externo que hace facturas
+const CONTADOR = { resumen: 'none', ventas: 'edit', gastos: 'edit', contactos: 'view', bancos: 'none', nomina: 'none', contabilidad: 'view', impuestos: 'view' };
+
+function permSummary(u) {
+  if (['owner', 'admin'].includes(u.role)) return 'Acceso total';
+  const p = u.permissions;
+  if (!p) return 'Según su rol, sin límites';
+  const none = MODULES.filter(([k]) => p.modules?.[k] === 'none').length;
+  const view = MODULES.filter(([k]) => p.modules?.[k] === 'view').length;
+  const parts = [];
+  if (none) parts.push(`${none} módulo(s) ocultos`);
+  if (view) parts.push(`${view} solo ver`);
+  if (!p.all_suppliers || !p.all_customers) parts.push(`${u.contact_ids?.length || 0} contacto(s) permitidos`);
+  return parts.join(' · ') || 'Todos los módulos';
+}
+
 function UsersSettings() {
   const toast = useToast();
   const { user } = useAuth();
   const { data, reload } = useData(() => api.get('/company/users'), []);
   const [form, setForm] = useState(null);
   const [error, setError] = useState(null);
-  useEffect(() => setError(null), [form]);
+  useEffect(() => setError(null), [form?.id, !!form]);
+  const isNew = form && !form.id;
+  const save = async () => {
+    const body = { role: form.role, permissions: form.limited ? form.permissions : null, contact_ids: form.contact_ids };
+    try {
+      if (isNew) await api.post('/company/users', { ...body, email: form.email, name: form.name, password: form.password });
+      else await api.put(`/company/users/${form.id}`, body);
+      toast(isNew ? 'Usuario agregado' : 'Permisos actualizados'); setForm(null); reload();
+    } catch (e) { setError(e); }
+  };
+  const open = (u) => setForm(u ? {
+    id: u.id, name: u.name, email: u.email, role: u.role, limited: !!u.permissions, contact_ids: u.contact_ids || [],
+    permissions: u.permissions || { modules: { ...ALL_EDIT }, all_customers: true, all_suppliers: true },
+  } : {
+    email: '', name: '', password: '', role: 'accountant', limited: true, contact_ids: [],
+    permissions: { modules: { ...CONTADOR }, all_customers: true, all_suppliers: true },
+  });
   return (
     <div className="card overflow-hidden max-w-4xl">
-      <header className="flex items-center justify-between px-5 py-4">
-        <div><h3 className="font-semibold text-[16px]">Equipo</h3><p className="text-text-muted text-[13px]">Da acceso a tu contador, socios o empleados con el rol adecuado.</p></div>
-        <button className="btn-primary" onClick={() => setForm({ email: '', name: '', password: '', role: 'accountant' })}><UserPlus size={15} /> Agregar</button>
+      <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+        <div><h3 className="font-semibold text-[16px]">Equipo</h3><p className="text-text-muted text-[13px]">Da acceso a tu contador, socios o empleados y decide qué puede ver y hacer cada uno.</p></div>
+        <button className="btn-primary" onClick={() => open(null)}><UserPlus size={15} /> Agregar</button>
       </header>
-      <table className="ledger">
-        <thead><tr><th>Usuario</th><th>Rol</th><th>Desde</th><th /></tr></thead>
-        <tbody>
-          {(data || []).map((u) => (
-            <tr key={u.id}>
-              <td><div className="font-semibold">{u.name}</div><div className="text-[12px] text-text-muted">{u.email}</div></td>
-              <td><Badge tone={u.role === 'owner' ? 'lime' : 'neutral'}>{ROLES[u.role]}</Badge></td>
-              <td className="num text-[12.5px] text-text-muted">{date(u.created_at?.slice(0, 10))}</td>
-              <td className="r">{u.role !== 'owner' && u.id !== user.id && <button className="btn-ghost btn-sm hover:text-danger" onClick={async () => { await api.del(`/company/users/${u.id}`); toast('Acceso retirado'); reload(); }}><Trash2 size={14} /></button>}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="overflow-x-auto">
+        <table className="ledger min-w-[560px]">
+          <thead><tr><th>Usuario</th><th>Rol</th><th>Permisos</th><th /></tr></thead>
+          <tbody>
+            {(data || []).map((u) => {
+              const editable = u.role !== 'owner' && u.id !== user.id;
+              return (
+                <tr key={u.id} className={cx(editable && 'row-link')} onClick={() => editable && open(u)}>
+                  <td><div className="font-semibold">{u.name}</div><div className="text-[12px] text-text-muted">{u.email}</div></td>
+                  <td><Badge tone={u.role === 'owner' ? 'lime' : 'neutral'}>{ROLES[u.role]}</Badge></td>
+                  <td className="text-[12.5px] text-text-muted">{permSummary(u)}</td>
+                  <td className="r" onClick={(e) => e.stopPropagation()}>
+                    {editable && <div className="flex justify-end gap-1">
+                      <button className="btn-ghost btn-sm" onClick={() => open(u)}><ShieldCheck size={14} /> Permisos</button>
+                      <button className="btn-ghost btn-sm hover:text-danger" title="Quitar acceso" onClick={async () => { await api.del(`/company/users/${u.id}`); toast('Acceso retirado'); reload(); }}><Trash2 size={14} /></button>
+                    </div>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
       <div className="px-5 py-4 border-t border-line text-[12.5px] text-text-muted grid sm:grid-cols-2 gap-x-6 gap-y-1">
         <span><b className="text-text">Administrador:</b> todo, incluido ajustes y usuarios.</span>
         <span><b className="text-text">Contador:</b> contabilidad, anulaciones y reportes.</span>
         <span><b className="text-text">Operador:</b> facturas, gastos, cobros y pagos.</span>
         <span><b className="text-text">Solo lectura:</b> ver reportes y documentos.</span>
+        <span className="sm:col-span-2 mt-1">El rol dice qué acciones puede hacer; los permisos limitan además qué módulos y qué clientes o proveedores ve.</span>
       </div>
-      <Modal open={!!form} onClose={() => setForm(null)} title="Agregar usuario"
+      <Modal open={!!form} onClose={() => setForm(null)} title={isNew ? 'Agregar usuario' : `Permisos de ${form?.name || ''}`} wide
         footer={<><button className="btn-ghost" onClick={() => setForm(null)}>Cancelar</button>
-          <button className="btn-primary" onClick={() => api.post('/company/users', form).then(() => { setForm(null); toast('Usuario agregado'); reload(); }).catch(setError)}>Agregar</button></>}>
+          <button className="btn-primary" onClick={save}>{isNew ? 'Agregar' : 'Guardar permisos'}</button></>}>
         {form && (
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Correo" className="col-span-2" hint="Si ya tiene cuenta en Tecnossync Ledger, solo se le da acceso."><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
-            <Field label="Nombre"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-            <Field label="Contraseña temporal"><Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
-            <Field label="Rol" className="col-span-2"><Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>{['admin', 'accountant', 'operator', 'viewer'].map((r) => <option key={r} value={r}>{ROLES[r]}</option>)}</Select></Field>
-            <div className="col-span-2"><ErrorBox error={error} /></div>
+          <div className="space-y-5">
+            <div className="grid sm:grid-cols-2 gap-4">
+              {isNew && <>
+                <Field label="Correo" className="sm:col-span-2" hint="Si ya tiene cuenta en Tecnossync Ledger, solo se le da acceso."><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
+                <Field label="Nombre"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+                <Field label="Contraseña temporal"><Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
+              </>}
+              <Field label="Rol" className="sm:col-span-2"><Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>{['admin', 'accountant', 'operator', 'viewer'].map((r) => <option key={r} value={r}>{ROLES[r]}</option>)}</Select></Field>
+            </div>
+            {form.role === 'admin'
+              ? <p className="rounded-lg bg-black/[0.035] px-3 py-2 text-[13px] text-text-muted">Un administrador tiene acceso total; los permisos no lo limitan.</p>
+              : <>
+                <Toggle checked={form.limited} onChange={(v) => setForm({ ...form, limited: v })} label="Limitar lo que puede ver"
+                  hint="Elige módulo por módulo y qué clientes o proveedores puede ver." />
+                {form.limited && <PermissionsEditor form={form} setForm={setForm} />}
+              </>}
+            <ErrorBox error={error} />
           </div>
         )}
       </Modal>
+    </div>
+  );
+}
+
+function PermissionsEditor({ form, setForm }) {
+  const p = form.permissions;
+  const setP = (patch) => setForm({ ...form, permissions: { ...p, ...patch } });
+  const setMod = (k, v) => setP({ modules: { ...p.modules, [k]: v } });
+  const { data: contacts } = useData(() => api.get('/contacts'), []);
+  const [q, setQ] = useState('');
+  const restricted = !p.all_customers || !p.all_suppliers;
+  // solo se listan los tipos limitados: si ve todos los clientes, no hace falta marcarlos uno a uno
+  const pickable = (contacts || []).filter((c) => ((!p.all_customers && c.kind !== 'supplier') || (!p.all_suppliers && c.kind !== 'customer'))
+    && (!q || c.name.toLowerCase().includes(q.toLowerCase()) || (c.tax_id || '').includes(q)));
+  const toggleContact = (id) => setForm({ ...form, contact_ids: form.contact_ids.includes(id) ? form.contact_ids.filter((x) => x !== id) : [...form.contact_ids, id] });
+  return (
+    <div className="space-y-5">
+      <div>
+        <div className="eyebrow mb-2">Módulos</div>
+        <div className="rounded-xl border border-line divide-y divide-line">
+          {MODULES.map(([k, label, hint]) => (
+            <div key={k} className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 px-3 py-2.5">
+              <div className="flex-1 min-w-0"><div className="font-semibold text-[13.5px]">{label}</div><div className="text-[12px] text-text-faint">{hint}</div></div>
+              <Tabs tabs={PERM_LEVELS} value={p.modules[k]} onChange={(v) => setMod(k, v)} />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div>
+        <div className="eyebrow mb-2">Clientes y proveedores que puede ver</div>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Toggle checked={p.all_customers} onChange={(v) => setP({ all_customers: v })} label="Todos los clientes" hint="Si lo apagas, solo ve los que marques" />
+          <Toggle checked={p.all_suppliers} onChange={(v) => setP({ all_suppliers: v })} label="Todos los proveedores" hint="Si lo apagas, solo ve los que marques" />
+        </div>
+        {restricted && (
+          <div className="mt-3 rounded-xl border border-line">
+            <div className="p-2 border-b border-line"><Input placeholder="Buscar por nombre o RNC…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+            <div className="max-h-64 overflow-y-auto divide-y divide-line">
+              {!contacts ? <Loading /> : !pickable.length ? <p className="px-3 py-4 text-[13px] text-text-muted">No hay contactos para mostrar.</p> : pickable.map((c) => (
+                <label key={c.id} className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-black/[0.03]">
+                  <input type="checkbox" className="h-4 w-4 accent-[#8B2FC9]" checked={form.contact_ids.includes(c.id)} onChange={() => toggleContact(c.id)} />
+                  <span className="flex-1 min-w-0 truncate text-[13.5px]">{c.name}{c.tax_id && <span className="text-text-faint"> · {c.tax_id}</span>}</span>
+                  <Badge>{c.kind === 'supplier' ? 'Proveedor' : c.kind === 'both' ? 'Ambos' : 'Cliente'}</Badge>
+                </label>
+              ))}
+            </div>
+            <div className="px-3 py-2 border-t border-line text-[12px] text-text-muted">{form.contact_ids.length} marcado(s). Los documentos sin cliente (consumidor final) siempre se ven.</div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

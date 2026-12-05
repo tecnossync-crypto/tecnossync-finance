@@ -32,7 +32,7 @@ export function Accounts() {
   return (
     <>
       <PageHeader eyebrow="Contabilidad" title="Catálogo de cuentas" subtitle="Plan de cuentas adaptado a República Dominicana. Puedes agregar subcuentas a tu medida."
-        actions={can('accountant') && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> Nueva cuenta</button>} />
+        actions={can('accountant', 'contabilidad') && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> Nueva cuenta</button>} />
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <Tabs tabs={[['', 'Todas'], ...Object.entries(ACCOUNT_TYPES)]} value={type} onChange={setType} />
         <div className="relative w-full sm:w-64">
@@ -119,7 +119,7 @@ export function Journal() {
   return (
     <>
       <PageHeader eyebrow="Contabilidad" title="Diario general" subtitle="Cada factura, gasto, cobro y pago genera su asiento automáticamente. Aquí también puedes registrar asientos manuales."
-        actions={can('accountant') && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> Asiento manual</button>} />
+        actions={can('accountant', 'contabilidad') && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> Asiento manual</button>} />
       <div className="flex flex-wrap items-end gap-3 mb-4">
         <Field label="Desde"><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" /></Field>
         <Field label="Hasta"><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" /></Field>
@@ -139,7 +139,7 @@ export function Journal() {
                 <Badge tone={SRC[e.source_type]?.[1]}>{SRC[e.source_type]?.[0]}</Badge>
                 {e.status === 'void' && <Badge tone="danger">Anulado</Badge>}
                 <span className="flex-1 min-w-[200px] truncate">{e.description}</span>
-                {e.source_type === 'manual' && e.status === 'posted' && can('accountant') && (
+                {e.source_type === 'manual' && e.status === 'posted' && can('accountant', 'contabilidad') && (
                   <button className="btn-ghost btn-sm" onClick={() => voidEntry(e.id)}>Reversar</button>
                 )}
               </header>

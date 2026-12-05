@@ -32,7 +32,7 @@ export default function Invoices({ quote }) {
   const curs = [...new Set(rows.map((r) => r.currency || 'DOP'))].sort();
   const sum = (k, cur = 'DOP') => rows.reduce((s, r) => s + ((r.currency || 'DOP') === cur ? r.a[k] : 0), 0);
   const multi = (k) => curs.map((c) => ({ c, v: sum(k, c) }));
-  const canPay = (i) => !quote && ['issued', 'partial'].includes(i.status) && can('operator');
+  const canPay = (i) => !quote && ['issued', 'partial'].includes(i.status) && can('operator', 'ventas');
 
   return (
     <>
@@ -41,7 +41,7 @@ export default function Invoices({ quote }) {
         title={quote ? 'Cotizaciones' : 'Facturas'}
         subtitle={quote ? 'Propuestas para tus clientes. Conviértelas en factura con un clic cuando las acepten.'
           : 'Bruto es lo facturado; neto es lo que te queda después de comisiones y retenciones. Cobra desde aquí mismo.'}
-        actions={can('operator') && <Link to={`${base}/nueva`} className="btn-primary"><Plus size={16} /> {quote ? 'Nueva cotización' : 'Nueva factura'}</Link>}
+        actions={can('operator', 'ventas') && <Link to={`${base}/nueva`} className="btn-primary"><Plus size={16} /> {quote ? 'Nueva cotización' : 'Nueva factura'}</Link>}
       />
 
       {!quote && rows.length > 0 && (
@@ -65,7 +65,7 @@ export default function Invoices({ quote }) {
         {loading ? <Loading /> : !rows.length ? (
           <Empty icon={quote ? FileSignature : FileText} title={quote ? 'Sin cotizaciones' : 'Sin facturas todavía'}
             text={quote ? 'Crea tu primera cotización.' : 'Emite tu primera factura y la verás aquí.'}
-            action={can('operator') && <Link to={`${base}/nueva`} className="btn-primary"><Plus size={16} /> Crear</Link>} />
+            action={can('operator', 'ventas') && <Link to={`${base}/nueva`} className="btn-primary"><Plus size={16} /> Crear</Link>} />
         ) : <>
           {/* Teléfono: tarjetas */}
           <ul className="sm:hidden divide-y divide-line">

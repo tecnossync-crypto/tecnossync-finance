@@ -2,6 +2,7 @@ const router = require('express').Router();
 const fs = require('fs');
 const { query, tx } = require('../db');
 const { allow } = require('../middleware/auth');
+const { contactScope, assertContact, guardDoc } = require('../middleware/perms');
 const { upload, resolveFile, relPath } = require('../lib/upload');
 const { round, AppError, postExpense, postPayment, reverseSource } = require('../lib/accounting');
 
@@ -24,6 +25,8 @@ function computeExpense(b) {
 const SELECT = `SELECT e.*, c.name AS contact_name, c.tax_id AS contact_tax_id, a.code AS account_code, a.name AS account_name
   FROM expenses e LEFT JOIN contacts c ON c.id=e.contact_id JOIN accounts a ON a.id=e.account_id`;
 
+router.param('id', guardDoc('expenses'));
+
 router.get('/', async (req, res) => {
   const { status, from, to, q, account_id } = req.query;
   const vals = [req.cid]; let where = 'e.company_id=$1';
@@ -33,6 +36,7 @@ router.get('/', async (req, res) => {
   if (to) { vals.push(to); where += ` AND e.date <= $${vals.length}`; }
   if (account_id) { vals.push(account_id); where += ` AND e.account_id = $${vals.length}`; }
   if (q) { vals.push(`%${q}%`); where += ` AND (e.description ILIKE $${vals.length} OR e.ncf ILIKE $${vals.length} OR c.name ILIKE $${vals.length})`; }
+  where += ` AND ${contactScope(req, 'e.contact_id', vals)}`;
   const { rows } = await query(`${SELECT} WHERE ${where} ORDER BY e.date DESC, e.id DESC LIMIT 500`, vals);
   res.json(rows);
 });
@@ -57,6 +61,7 @@ router.get('/:id/receipt', async (req, res) => {
 // multipart: campo "data" (JSON) + "file" opcional
 router.post('/', allow('operator'), upload.single('file'), async (req, res) => {
   const b = typeof req.body.data === 'string' ? JSON.parse(req.body.data) : req.body;
+  assertContact(req, b.contact_id);
   const t = computeExpense(b);
   if (!b.description) throw new AppError(400, 'Describe el gasto');
   const exp = await tx(async (client) => {

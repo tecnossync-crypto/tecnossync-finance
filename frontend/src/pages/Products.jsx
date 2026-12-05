@@ -48,7 +48,7 @@ export default function Products() {
   return (
     <>
       <PageHeader eyebrow="Ventas · Catálogo" title="Productos y servicios" subtitle="Precios y tasas de ITBIS listos para facturar en segundos."
-        actions={can('operator') && <button className="btn-primary" onClick={() => setEditing({})}><Plus size={16} /> Nuevo</button>} />
+        actions={can('operator', 'ventas') && <button className="btn-primary" onClick={() => setEditing({})}><Plus size={16} /> Nuevo</button>} />
       <div className="card overflow-hidden">
         {loading ? <Loading /> : !data.length ? <Empty icon={Package} title="Catálogo vacío" text="Agrega lo que vendes para facturar más rápido." /> : (
           <div className="overflow-x-auto">
@@ -63,7 +63,7 @@ export default function Products() {
                     {company.charges_itbis && <td className="r num">{Number(p.itbis_rate) ? `${Number(p.itbis_rate)}%` : 'Exento'}</td>}
                     <td className="r"><Money value={p.price} className="font-semibold" /></td>
                     <td className="r w-24 whitespace-nowrap">
-                      {can('operator') && <>
+                      {can('operator', 'ventas') && <>
                         <button className="btn-ghost btn-sm" onClick={() => setEditing(p)}><Pencil size={14} /></button>
                         <button className="btn-ghost btn-sm hover:text-danger" onClick={async () => { await api.del(`/products/${p.id}`); toast('Producto eliminado'); reload(); }}><Trash2 size={14} /></button>
                       </>}

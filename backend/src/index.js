@@ -5,6 +5,7 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 const rateLimit = require('express-rate-limit');
 const { requireAuth } = require('./middleware/auth');
+const { loadPerms, mod, level } = require('./middleware/perms');
 const { migrate } = require('./db/migrate');
 
 const app = express();
@@ -24,17 +25,27 @@ app.use(['/api/auth/login', '/api/auth/register'], authLimit);
 app.use('/api/auth', require('./routes/auth'));
 
 const api = express.Router();
-api.use(requireAuth);
+api.use(requireAuth, loadPerms);
+// Listas de apoyo que necesitan los formularios de otros módulos (siempre filtradas por permisos)
+const anyEdit = (req) => ['ventas', 'gastos', 'nomina'].some((m) => level(req, m) === 'edit');
 api.use('/company', require('./routes/company'));
+api.use('/contacts', mod('contactos', { readIf: (req) => req.path === '/' }));
+api.use('/products', mod('ventas', { readIf: () => true }));
 api.use('/', require('./routes/catalog'));
 api.use('/contacts', require('./routes/statements'));
-api.use('/recurring', require('./routes/recurring'));
-api.use('/invoices', require('./routes/invoices'));
-api.use('/expenses', require('./routes/expenses'));
-api.use('/banks', require('./routes/banks'));
-api.use('/accounting', require('./routes/accounting'));
-api.use('/budgets', require('./routes/budgets'));
-api.use('/reports', require('./routes/reports'));
+api.use('/recurring', mod('ventas'), require('./routes/recurring'));
+api.use('/invoices', mod('ventas'), require('./routes/invoices'));
+api.use('/expenses', mod('gastos'), require('./routes/expenses'));
+api.use('/budgets', mod('gastos'), require('./routes/budgets'));
+api.use('/banks', mod('bancos', { readIf: (req) => req.path === '/' && anyEdit(req) }), require('./routes/banks'));
+api.use('/payroll', mod('nomina'), require('./routes/payroll'));
+api.use('/accounting', mod('contabilidad', { readIf: (req) => req.path === '/accounts' }), require('./routes/accounting'));
+api.use('/reports', (req, res, next) => {
+  const name = /^\/(dgii|itbis)/.test(req.path) ? 'impuestos' : /^\/(dashboard|forecast)/.test(req.path) ? 'resumen' : 'contabilidad';
+  // cuentas por cobrar/pagar: también para quien maneja ventas o gastos
+  const agingOk = (r) => (r.path === '/aging/receivable' && level(r, 'ventas') !== 'none') || (r.path === '/aging/payable' && level(r, 'gastos') !== 'none');
+  return mod(name, { readIf: agingOk })(req, res, next);
+}, require('./routes/reports'));
 app.use('/api', api);
 
 app.use((err, req, res, next) => {

@@ -2,6 +2,7 @@
 const router = require('express').Router();
 const { query } = require('../db');
 const { allow } = require('../middleware/auth');
+const { contactScope, assertContact, guardDoc } = require('../middleware/perms');
 const { AppError } = require('../lib/accounting');
 const { computeTotals } = require('./invoices');
 const { runDue, addMonths, TODAY_RD } = require('../lib/recurring');
@@ -34,8 +35,11 @@ async function clean(req, b) {
   };
 }
 
+router.param('id', guardDoc('recurring_invoices'));
+
 router.get('/', async (req, res) => {
-  const { rows } = await query(`${LIST} WHERE r.company_id=$1 ORDER BY r.active DESC, r.next_date`, [req.cid]);
+  const vals = [req.cid];
+  const { rows } = await query(`${LIST} WHERE r.company_id=$1 AND ${contactScope(req, 'r.contact_id', vals)} ORDER BY r.active DESC, r.next_date`, vals);
   const { rows: [{ today }] } = await query(`SELECT ${TODAY_RD} AS today`);
   res.json({ today, items: rows });
 });
@@ -50,6 +54,7 @@ router.get('/:id', async (req, res) => {
 });
 
 router.post('/', allow('operator'), async (req, res) => {
+  assertContact(req, req.body.contact_id);
   const b = await clean(req, req.body);
   const { rows: [r] } = await query(
     `INSERT INTO recurring_invoices (company_id, created_by, ${FIELDS.join(',')})
@@ -60,6 +65,7 @@ router.post('/', allow('operator'), async (req, res) => {
 });
 
 router.put('/:id', allow('operator'), async (req, res) => {
+  assertContact(req, req.body.contact_id);
   const b = await clean(req, req.body);
   const { rowCount } = await query(
     `UPDATE recurring_invoices SET ${FIELDS.map((f, i) => `${f}=$${i + 3}`).join(',')}, last_error=NULL WHERE id=$1 AND company_id=$2`,

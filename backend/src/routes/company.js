@@ -1,7 +1,8 @@
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
-const { query } = require('../db');
+const { query, tx } = require('../db');
 const { allow } = require('../middleware/auth');
+const { normalize } = require('../middleware/perms');
 const { upload, resolveFile, relPath } = require('../lib/upload');
 
 const FIELDS = ['name', 'trade_name', 'is_formal', 'rnc', 'charges_itbis', 'itbis_rate', 'address', 'phone', 'email',
@@ -54,10 +55,38 @@ router.delete('/ncf/:id', allow('admin'), async (req, res) => {
 // --- Usuarios de la empresa ---
 router.get('/users', allow('admin'), async (req, res) => {
   const { rows } = await query(
-    `SELECT u.id, u.name, u.email, m.role, m.created_at FROM memberships m JOIN users u ON u.id=m.user_id
+    `SELECT u.id, u.name, u.email, m.role, m.created_at, m.permissions,
+            COALESCE((SELECT array_agg(contact_id) FROM membership_contacts mc WHERE mc.company_id=m.company_id AND mc.user_id=u.id), '{}') AS contact_ids
+       FROM memberships m JOIN users u ON u.id=m.user_id
       WHERE m.company_id=$1 ORDER BY m.created_at`, [req.cid]
   );
   res.json(rows);
+});
+
+// Guarda permisos de módulos y los clientes/proveedores que puede ver (solo de esta empresa)
+async function savePermissions(client, cid, userId, permissions, contactIds) {
+  const p = normalize(permissions);
+  await client.query('UPDATE memberships SET permissions=$3 WHERE user_id=$1 AND company_id=$2', [userId, cid, p]);
+  await client.query('DELETE FROM membership_contacts WHERE company_id=$1 AND user_id=$2', [cid, userId]);
+  if (p && Array.isArray(contactIds) && contactIds.length) {
+    await client.query(
+      `INSERT INTO membership_contacts (company_id, user_id, contact_id)
+       SELECT $1, $2, id FROM contacts WHERE company_id=$1 AND id = ANY($3::int[])`, [cid, userId, contactIds.map(Number)]);
+  }
+}
+
+router.put('/users/:id', allow('admin'), async (req, res) => {
+  const { role, permissions, contact_ids } = req.body;
+  if (Number(req.params.id) === req.user.id) return res.status(400).json({ error: 'No puedes cambiar tus propios permisos' });
+  if (role && !['admin', 'accountant', 'operator', 'viewer'].includes(role)) return res.status(400).json({ error: 'Rol inválido' });
+  await tx(async (client) => {
+    const { rows: [m] } = await client.query('SELECT role FROM memberships WHERE user_id=$1 AND company_id=$2', [req.params.id, req.cid]);
+    if (!m) throw Object.assign(new Error('Usuario no encontrado'), { status: 404 });
+    if (m.role === 'owner') throw Object.assign(new Error('Los permisos del dueño no se pueden limitar'), { status: 400 });
+    if (role) await client.query('UPDATE memberships SET role=$3 WHERE user_id=$1 AND company_id=$2', [req.params.id, req.cid, role]);
+    await savePermissions(client, req.cid, req.params.id, permissions, contact_ids);
+  });
+  res.json({ ok: true });
 });
 
 // Agrega un usuario existente (por correo) o lo crea con una contraseña temporal.
@@ -71,10 +100,14 @@ router.post('/users', allow('admin'), async (req, res) => {
       'INSERT INTO users (email, password_hash, name) VALUES (lower($1),$2,$3) RETURNING id', [email, await bcrypt.hash(password, 10), name]
     ));
   }
-  await query(
-    `INSERT INTO memberships (user_id, company_id, role) VALUES ($1,$2,$3) ON CONFLICT (user_id, company_id) DO UPDATE SET role=EXCLUDED.role`,
-    [user.id, req.cid, role]
-  );
+  await tx(async (client) => {
+    const { rowCount } = await client.query(
+      `INSERT INTO memberships (user_id, company_id, role) VALUES ($1,$2,$3)
+       ON CONFLICT (user_id, company_id) DO UPDATE SET role=EXCLUDED.role WHERE memberships.role <> 'owner'`,
+      [user.id, req.cid, role]
+    );
+    if (rowCount && req.body.permissions !== undefined) await savePermissions(client, req.cid, user.id, req.body.permissions, req.body.contact_ids);
+  });
   res.json({ ok: true });
 });
 

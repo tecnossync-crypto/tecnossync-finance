@@ -51,35 +51,35 @@ export default function InvoiceView({ quote }) {
         <button onClick={() => navigate(base)} className="btn-ghost btn-sm -ml-3"><ArrowLeft size={15} /> {quote ? 'Cotizaciones' : 'Facturas'}</button>
         <div className="flex flex-wrap gap-2">
           <Tabs tabs={[['letter', 'Carta'], ['ticket', 'Ticket 80mm']]} value={format} onChange={setFormat} />
-          {inv.status === 'draft' && can('operator') && <>
+          {inv.status === 'draft' && can('operator', 'ventas') && <>
             <button className="btn-ghost" onClick={() => act(() => api.del(`/invoices/${id}`).then(() => navigate(base)), 'Borrador eliminado')}><Trash2 size={15} /></button>
             <Link to={`${base}/${id}/editar`} className="btn-outline"><Pencil size={15} /> Editar</Link>
             <button className="btn-brand" onClick={() => act(() => api.post(`/invoices/${id}/issue`), quote ? 'Cotización enviada' : 'Factura emitida')}>
               <Check size={15} /> {quote ? 'Marcar enviada' : 'Emitir'}
             </button>
           </>}
-          {quote && inv.status === 'issued' && can('operator') && <>
+          {quote && inv.status === 'issued' && can('operator', 'ventas') && <>
             <button className="btn-outline" onClick={() => act(() => api.post(`/invoices/${id}/status`, { status: 'rejected' }), 'Marcada como rechazada')}><X size={15} /> Rechazada</button>
             <button className="btn-brand" onClick={async () => { try { const f = await api.post(`/invoices/${id}/convert`, {}); toast('Factura creada como borrador'); navigate(`/facturas/${f.id}`); } catch (e) { toast(e.message, 'error'); } }}>
               <Copy size={15} /> Convertir en factura
             </button>
           </>}
-          {!quote && ['issued', 'partial'].includes(inv.status) && inv.doc_type === 'invoice' && can('operator') && (
+          {!quote && ['issued', 'partial'].includes(inv.status) && inv.doc_type === 'invoice' && can('operator', 'ventas') && (
             <button className="btn-brand" onClick={() => setPaying(true)}><Wallet size={15} /> Registrar cobro</button>
           )}
-          {!quote && inv.doc_type === 'invoice' && ['issued', 'partial', 'paid'].includes(inv.status) && company.is_formal && can('accountant') && (
+          {!quote && inv.doc_type === 'invoice' && ['issued', 'partial', 'paid'].includes(inv.status) && company.is_formal && can('accountant', 'ventas') && (
             <Link to={`/facturas/${id}/nota-credito`} className="btn-outline"><FileMinus size={15} /> Nota de crédito</Link>
           )}
-          {!quote && inv.doc_type === 'invoice' && inv.contact_id && can('operator') && (
+          {!quote && inv.doc_type === 'invoice' && inv.contact_id && can('operator', 'ventas') && (
             inv.recurring_id
               ? <Link to={`/recurrentes/${inv.recurring_id}`} className="btn-outline"><Repeat size={15} /> Ver cobro recurrente</Link>
               : <Link to={`/recurrentes/nuevo?desde=${id}`} className="btn-outline"><Repeat size={15} /> Hacer recurrente</Link>
           )}
           {!quote && inv.contact_id && <Link to={`/clientes/${inv.contact_id}/estado`} className="btn-ghost" title="Estado de cuenta del cliente"><ScrollText size={15} /></Link>}
-          {inv.status !== 'draft' && can('operator') && (quote ? ['issued', 'rejected'] : inv.doc_type === 'invoice' ? ['issued', 'partial', 'paid'] : []).includes(inv.status) && (
+          {inv.status !== 'draft' && can('operator', 'ventas') && (quote ? ['issued', 'rejected'] : inv.doc_type === 'invoice' ? ['issued', 'partial', 'paid'] : []).includes(inv.status) && (
             <Link to={`${base}/${id}/editar`} className="btn-outline"><Pencil size={15} /> Editar</Link>
           )}
-          {!quote && !['void', 'draft'].includes(inv.status) && can('accountant') && (
+          {!quote && !['void', 'draft'].includes(inv.status) && can('accountant', 'ventas') && (
             <button className="btn-danger" onClick={() => setVoiding(true)}><Ban size={15} /> Anular</button>
           )}
           <PdfButton ticket={format === 'ticket'} />
@@ -113,7 +113,7 @@ export default function InvoiceView({ quote }) {
                     </div>
                     {a.expectedFee > 0 && <div className="text-right text-[12px] text-text-muted">te llegarían ~{money(a.netPending, inv.currency)}</div>}
                   </div>
-                  {['issued', 'partial'].includes(inv.status) && can('operator') && (
+                  {['issued', 'partial'].includes(inv.status) && can('operator', 'ventas') && (
                     <button className="btn-brand w-full mt-4" onClick={() => setPaying(true)}><Wallet size={15} /> Registrar cobro</button>
                   )}
                 </>;
@@ -131,7 +131,7 @@ export default function InvoiceView({ quote }) {
                       <div className="text-text-muted text-[12px]">{date(p.date)} · {p.bank_name}{p.reference ? ` · ${p.reference}` : ''}</div>
                       {p.fee > 0 && <div className="text-[12px] text-text-muted">Recibido {money(p.amount, inv.currency)} · {p.fee_type === 'withholding' ? 'retención' : 'comisión'} {money(p.fee, inv.currency)}</div>}
                     </div>
-                    {can('accountant') && <button className="text-text-faint hover:text-danger" title="Eliminar cobro" onClick={() => act(() => api.del(`/invoices/${id}/payments/${p.id}`), 'Cobro eliminado')}><Trash2 size={14} /></button>}
+                    {can('accountant', 'ventas') && <button className="text-text-faint hover:text-danger" title="Eliminar cobro" onClick={() => act(() => api.del(`/invoices/${id}/payments/${p.id}`), 'Cobro eliminado')}><Trash2 size={14} /></button>}
                   </li>
                 ))}
               </ul>

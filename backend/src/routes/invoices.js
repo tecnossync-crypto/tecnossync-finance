@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const { query, tx } = require('../db');
 const { allow } = require('../middleware/auth');
+const { contactScope, assertContact, guardDoc } = require('../middleware/perms');
 const { round, AppError, postInvoice, postPayment, reverseSource } = require('../lib/accounting');
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -89,6 +90,8 @@ async function issue(client, req, inv) {
   }
 }
 
+router.param('id', guardDoc('invoices'));
+
 router.get('/', async (req, res) => {
   const { doc_type = 'invoice', status, q, from, to, contact_id } = req.query;
   const vals = [req.cid, doc_type]; let where = 'i.company_id=$1 AND i.doc_type=$2';
@@ -99,6 +102,7 @@ router.get('/', async (req, res) => {
   if (to) { vals.push(to); where += ` AND i.date <= $${vals.length}`; }
   if (contact_id) { vals.push(contact_id); where += ` AND i.contact_id = $${vals.length}`; }
   if (q) { vals.push(`%${q}%`); where += ` AND (i.number ILIKE $${vals.length} OR i.ncf ILIKE $${vals.length} OR c.name ILIKE $${vals.length})`; }
+  where += ` AND ${contactScope(req, 'i.contact_id', vals)}`;
   const { rows } = await query(
     `SELECT i.id, i.number, i.ncf, i.ncf_type, i.date, i.due_date, i.total, i.paid, i.status, i.itbis, i.doc_type, i.currency, i.exchange_rate,
             i.itbis_retained, i.isr_retained, c.name AS contact_name, c.payment_fee_pct AS fee_pct, c.payment_fee_type AS fee_type,
@@ -130,6 +134,7 @@ async function currencyOf(client, ctx, b) {
 const round4 = (n) => Math.round(Number(n || 0) * 10000) / 10000;
 
 async function createInvoice(client, ctx, b, extra = {}) {
+  if (ctx.allowedContacts) assertContact(ctx, b.contact_id);
   const docType = ['quote', 'credit_note'].includes(b.doc_type) ? b.doc_type : 'invoice';
   const cur = await currencyOf(client, ctx, b);
   const t = computeTotals(ctx.company, b.items, b);
@@ -222,6 +227,7 @@ async function replaceItems(client, cid, invoiceId, lines) {
 // Borradores se editan libremente; facturas emitidas y cotizaciones enviadas se corrigen con editIssued
 router.put('/:id', allow('operator'), async (req, res) => {
   const b = req.body;
+  assertContact(req, b.contact_id);
   const id = await tx(async (client) => {
     const cur = await loadInvoice(client, req.cid, req.params.id);
     if (cur.status !== 'draft') {

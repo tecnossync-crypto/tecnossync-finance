@@ -35,7 +35,7 @@ export default function Recurring() {
     <>
       <PageHeader eyebrow="Ventas · Cobros recurrentes" title="Cobros recurrentes"
         subtitle="Igualas, mantenimientos, hosting, soporte… Defines el cobro una vez y la factura se genera sola en cada período."
-        actions={can('operator') && <>
+        actions={can('operator', 'ventas') && <>
           {due > 0 && <button className="btn-outline" onClick={() => act(() => api.post('/recurring/run'), (r) => `${r.created} factura(s) generada(s)`)}><RefreshCw size={15} /> Generar pendientes ({due})</button>}
           <Link to="/recurrentes/nuevo" className="btn-primary"><Plus size={16} /> Nuevo cobro</Link>
         </>} />
@@ -43,7 +43,7 @@ export default function Recurring() {
       {items.length === 0 ? (
         <div className="card"><Empty icon={Repeat} title="Aún no tienes cobros recurrentes"
           text="Crea uno para cada cliente al que le cobras lo mismo cada mes. También puedes abrir una factura y tocar «Hacer recurrente»."
-          action={can('operator') && <Link to="/recurrentes/nuevo" className="btn-primary"><Plus size={16} /> Nuevo cobro</Link>} /></div>
+          action={can('operator', 'ventas') && <Link to="/recurrentes/nuevo" className="btn-primary"><Plus size={16} /> Nuevo cobro</Link>} /></div>
       ) : <>
         <div className="grid sm:grid-cols-3 gap-4 mb-4">
           <Stat label="Ingreso recurrente mensual" value={monthly} foot={`${active.length} cobro(s) activo(s)`} tone="brand" />
@@ -76,7 +76,7 @@ export default function Recurring() {
                     <div className="text-[11.5px] text-text-faint">{r.invoice_count} generada(s)</div></td>
                   <td className="r num font-semibold">{money(cycleTotal(r, company), r.currency)}</td>
                   <td className="r" onClick={(e) => e.stopPropagation()}>
-                    {can('operator') && <div className="flex justify-end gap-1">
+                    {can('operator', 'ventas') && <div className="flex justify-end gap-1">
                       {r.active && <button className="btn-ghost btn-sm" title="Generar la próxima factura ahora"
                         onClick={() => act(() => api.post(`/recurring/${r.id}/generate`), (x) => `Factura ${x.number} generada`)}><Zap size={14} /> Facturar ya</button>}
                       <button className="btn-ghost btn-sm" title={r.active ? 'Pausar' : 'Reanudar'}

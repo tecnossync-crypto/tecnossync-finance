@@ -2,6 +2,7 @@ const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const { query, tx } = require('../db');
 const { sign, requireAuth } = require('../middleware/auth');
+const { loadPerms } = require('../middleware/perms');
 const { createCompany } = require('../lib/company');
 
 router.post('/register', async (req, res) => {
@@ -35,14 +36,14 @@ router.post('/login', async (req, res) => {
   res.json({ token: sign(user.id, m.company_id) });
 });
 
-router.get('/me', requireAuth, async (req, res) => {
+router.get('/me', requireAuth, loadPerms, async (req, res) => {
   const { rows: companies } = await query(
     `SELECT c.id, c.name, c.trade_name, c.is_formal, m.role
        FROM memberships m JOIN companies c ON c.id = m.company_id
       WHERE m.user_id=$1 ORDER BY c.name`, [req.user.id]
   );
   const { logo_path, ...company } = req.company;
-  res.json({ user: req.user, role: req.role, company: { ...company, has_logo: !!logo_path }, companies });
+  res.json({ user: req.user, role: req.role, perms: req.perms, restricted_contacts: !!req.allowedContacts, company: { ...company, has_logo: !!logo_path }, companies });
 });
 
 // Cambiar de empresa activa (solo si es miembro)

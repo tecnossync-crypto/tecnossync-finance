@@ -29,6 +29,9 @@ const Settings = page(() => import('./pages/Settings'));
 const Recurring = page(() => import('./pages/Recurring'));
 const Statement = page(() => import('./pages/Statement'));
 const Forecast = page(() => import('./pages/Forecast'));
+const Payroll = page(() => import('./pages/Payroll'));
+const PayrollEditor = page(() => import('./pages/Payroll'), 'PayrollEditor');
+const PayrollView = page(() => import('./pages/Payroll'), 'PayrollView');
 
 // Vite avisa cuando un archivo de una versión anterior ya no existe (después de publicar)
 window.addEventListener('vite:preloadError', (e) => { if (reloadOnceForNewVersion()) e.preventDefault(); });
@@ -66,6 +69,10 @@ function App() {
         <Route path="clientes" element={<Contacts />} />
         <Route path="productos" element={<Products />} />
         <Route path="bancos" element={<Banks />} />
+        <Route path="nomina" element={<Payroll />} />
+        <Route path="nomina/nueva" element={<PayrollEditor />} />
+        <Route path="nomina/:id" element={<PayrollView />} />
+        <Route path="nomina/:id/editar" element={<PayrollEditor />} />
         <Route path="presupuestos" element={<Budgets />} />
         <Route path="presupuestos/:id" element={<BudgetEditor />} />
         <Route path="contabilidad/catalogo" element={<Accounts />} />

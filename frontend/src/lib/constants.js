@@ -61,3 +61,21 @@ export const QUOTE_STATUS = { ...INVOICE_STATUS, issued: ['Enviada', 'info'] };
 export const EXPENSE_STATUS = { pending: ['Por pagar', 'warn'], partial: ['Abono parcial', 'info'], paid: ['Pagado', 'ok'], void: ['Anulado', 'danger'] };
 
 export const FREQUENCIES = [[1, 'Mensual'], [2, 'Bimestral'], [3, 'Trimestral'], [6, 'Semestral'], [12, 'Anual']];
+
+// Permisos por módulo (además del rol). Debe coincidir con backend/src/middleware/perms.js
+export const MODULES = [
+  ['resumen', 'Resumen y proyección', 'Panel de inicio, totales del negocio y proyección de ingresos'],
+  ['ventas', 'Ventas', 'Facturas, cotizaciones, cobros recurrentes y productos'],
+  ['gastos', 'Gastos', 'Gastos, compras, pagos a proveedores y presupuestos'],
+  ['contactos', 'Clientes y proveedores', 'Fichas y estados de cuenta'],
+  ['bancos', 'Bancos y caja', 'Saldos, movimientos y transferencias'],
+  ['nomina', 'Nómina y pagos', 'Personas, distribuciones de pago y su estado'],
+  ['contabilidad', 'Contabilidad', 'Diario, catálogo, mayor y estados financieros'],
+  ['impuestos', 'Impuestos DGII', 'Formatos 606, 607, 608 e ITBIS'],
+];
+export const PERM_LEVELS = [['none', 'Sin acceso'], ['view', 'Ver'], ['edit', 'Ver y editar']];
+
+export const BEN_KINDS = { employee: 'Empleado', contractor: 'Colaborador / servicios', partner: 'Socio', other: 'Otro' };
+export const DIST_STATUS = {
+  draft: ['Borrador', 'neutral'], approved: ['Por pagar', 'warn'], partial: ['Pago parcial', 'info'], paid: ['Pagada', 'ok'], void: ['Anulada', 'danger'],
+};

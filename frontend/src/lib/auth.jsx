@@ -25,10 +25,13 @@ export function AuthProvider({ children }) {
 
   const applyToken = async (token) => { setToken(token); await refresh(); };
   const logout = () => { setToken(null); setSession(null); };
-  const can = (min) => !!session && LEVEL[session.role] >= LEVEL[min];
+  // Nivel del usuario en un módulo: none | view | edit (dueño y administrador siempre edit)
+  const perm = (m) => session?.perms?.modules?.[m] || 'edit';
+  // can('operator') = el rol alcanza; can('operator', 'ventas') = además puede editar ese módulo
+  const can = (min, m) => !!session && LEVEL[session.role] >= LEVEL[min] && (!m || perm(m) === 'edit');
 
   return (
-    <Ctx.Provider value={{ ...session, session, ready, refresh, applyToken, logout, can }}>
+    <Ctx.Provider value={{ ...session, session, ready, refresh, applyToken, logout, can, perm }}>
       {children}
     </Ctx.Provider>
   );

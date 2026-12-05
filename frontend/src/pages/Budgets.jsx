@@ -18,7 +18,7 @@ export function Budgets() {
   return (
     <>
       <PageHeader eyebrow="Gastos · Planificación" title="Presupuestos" subtitle="Define cuánto esperas vender y gastar cada mes, y compáralo contra lo real."
-        actions={can('accountant') && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> Nuevo presupuesto</button>} />
+        actions={can('accountant', 'gastos') && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> Nuevo presupuesto</button>} />
       {loading ? <Loading /> : !data.length ? (
         <div className="card"><Empty icon={PieChart} title="Sin presupuestos" text="Crea el presupuesto del año para controlar tus gastos." /></div>
       ) : (
@@ -85,7 +85,7 @@ export function BudgetEditor() {
       <PageHeader eyebrow={`Presupuesto ${data.budget.year}`} title={data.budget.name}
         actions={<>
           <Tabs tabs={[['compare', 'Presupuesto vs real'], ['edit', 'Editar montos']]} value={view} onChange={setView} />
-          {view === 'edit' && can('accountant') && <button className="btn-primary" disabled={!dirty} onClick={save}><Save size={15} /> Guardar</button>}
+          {view === 'edit' && can('accountant', 'gastos') && <button className="btn-primary" disabled={!dirty} onClick={save}><Save size={15} /> Guardar</button>}
         </>} />
 
       {view === 'compare' ? (
@@ -149,7 +149,7 @@ export function BudgetEditor() {
                       </td>
                       {M.map((_, i) => (
                         <td key={i} className="px-0.5 py-1">
-                          <input type="number" value={grid[`${a.id}:${i + 1}`] ?? ''} onChange={(e) => setCell(`${a.id}:${i + 1}`, e.target.value)} disabled={!can('accountant')}
+                          <input type="number" value={grid[`${a.id}:${i + 1}`] ?? ''} onChange={(e) => setCell(`${a.id}:${i + 1}`, e.target.value)} disabled={!can('accountant', 'gastos')}
                             className="w-full h-8 rounded-md border border-transparent hover:border-line focus:border-brand outline-none text-right num px-1.5 bg-transparent" />
                         </td>
                       ))}

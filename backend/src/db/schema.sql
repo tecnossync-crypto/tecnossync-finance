@@ -303,3 +303,84 @@ SELECT c.id, '6.3.03', 'Pérdida por diferencia cambiaria', 'expense',
        (SELECT parent_id FROM accounts WHERE company_id=c.id AND system_key='bank_fees'), true, 'fx_loss'
   FROM companies c
  WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE company_id=c.id AND (system_key='fx_loss' OR code='6.3.03'));
+
+-- Permisos por usuario: módulos (none | view | edit) y qué clientes/proveedores ve. NULL = sin límites (manda el rol).
+ALTER TABLE memberships ADD COLUMN IF NOT EXISTS permissions JSONB;
+CREATE TABLE IF NOT EXISTS membership_contacts (
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+  PRIMARY KEY (company_id, user_id, contact_id)
+);
+
+-- Nómina y distribución de pagos
+CREATE TABLE IF NOT EXISTS beneficiaries (
+  id            SERIAL PRIMARY KEY,
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  name          TEXT NOT NULL,
+  tax_id        TEXT,
+  kind          TEXT NOT NULL DEFAULT 'employee' CHECK (kind IN ('employee','contractor','partner','other')),
+  position      TEXT,
+  bank_info     TEXT,
+  phone         TEXT,
+  email         TEXT,
+  deduction_pct NUMERIC(5,2) NOT NULL DEFAULT 0,
+  active        BOOLEAN NOT NULL DEFAULT true,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ben_company ON beneficiaries(company_id);
+
+CREATE TABLE IF NOT EXISTS distribution_templates (
+  id         SERIAL PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  lines      JSONB NOT NULL DEFAULT '[]',   -- [{beneficiary_id, concept, mode: percent|fixed, value, deduction_pct}]
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS distributions (
+  id               SERIAL PRIMARY KEY,
+  company_id       INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  number           TEXT NOT NULL,
+  concept          TEXT NOT NULL,
+  date             DATE NOT NULL,
+  base_amount      NUMERIC(14,2) NOT NULL,
+  total_gross      NUMERIC(14,2) NOT NULL DEFAULT 0,
+  total_deductions NUMERIC(14,2) NOT NULL DEFAULT 0,
+  total_net        NUMERIC(14,2) NOT NULL DEFAULT 0,
+  remainder        NUMERIC(14,2) NOT NULL DEFAULT 0,  -- lo que queda para fondos de la empresa
+  status           TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','approved','partial','paid','void')),
+  template_id      INTEGER REFERENCES distribution_templates(id) ON DELETE SET NULL,
+  notes            TEXT,
+  created_by       INTEGER REFERENCES users(id),
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS dist_company ON distributions(company_id, date);
+
+CREATE TABLE IF NOT EXISTS distribution_lines (
+  id              SERIAL PRIMARY KEY,
+  company_id      INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  distribution_id INTEGER NOT NULL REFERENCES distributions(id) ON DELETE CASCADE,
+  beneficiary_id  INTEGER NOT NULL REFERENCES beneficiaries(id),
+  concept         TEXT,
+  mode            TEXT NOT NULL CHECK (mode IN ('percent','fixed')),
+  value           NUMERIC(14,4) NOT NULL,
+  gross           NUMERIC(14,2) NOT NULL,
+  deduction_pct   NUMERIC(5,2) NOT NULL DEFAULT 0,
+  deduction       NUMERIC(14,2) NOT NULL DEFAULT 0,
+  net             NUMERIC(14,2) NOT NULL,
+  status          TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid')),
+  paid_date       DATE,
+  bank_account_id INTEGER REFERENCES bank_accounts(id),
+  reference       TEXT
+);
+CREATE INDEX IF NOT EXISTS distl_dist ON distribution_lines(distribution_id);
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS next_distribution_no INTEGER NOT NULL DEFAULT 1;
+
+-- Cuentas que usa la nómina (marcadas para empresas existentes)
+UPDATE accounts SET system_key='salaries' WHERE code='6.1.01' AND system_key IS NULL
+   AND NOT EXISTS (SELECT 1 FROM accounts a2 WHERE a2.company_id=accounts.company_id AND a2.system_key='salaries');
+UPDATE accounts SET system_key='professional_fees' WHERE code='6.2.07' AND system_key IS NULL
+   AND NOT EXISTS (SELECT 1 FROM accounts a2 WHERE a2.company_id=accounts.company_id AND a2.system_key='professional_fees');
+UPDATE accounts SET system_key='payroll_payable' WHERE code='2.1.06' AND system_key IS NULL
+   AND NOT EXISTS (SELECT 1 FROM accounts a2 WHERE a2.company_id=accounts.company_id AND a2.system_key='payroll_payable');

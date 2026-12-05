@@ -2,7 +2,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutGrid, FileText, FileSignature, Receipt, Users, Package, Landmark, PieChart, BookOpen, Library,
-  BarChart3, Building2, Settings, LogOut, ChevronsUpDown, Menu, X, Plus, Check, Scale, Repeat, TrendingUp,
+  BarChart3, Building2, Settings, LogOut, ChevronsUpDown, Menu, X, Plus, Check, Scale, Repeat, TrendingUp, HandCoins,
 } from 'lucide-react';
 import { Logo } from './Logo';
 import { useAuth } from '../lib/auth';
@@ -15,9 +15,19 @@ const NAV = [
   { section: 'General', items: [['/', 'Resumen', LayoutGrid]] },
   { section: 'Ventas', items: [['/facturas', 'Facturas', FileText], ['/cotizaciones', 'Cotizaciones', FileSignature], ['/recurrentes', 'Cobros recurrentes', Repeat], ['/clientes', 'Clientes y proveedores', Users], ['/productos', 'Productos y servicios', Package]] },
   { section: 'Gastos', items: [['/gastos', 'Gastos y compras', Receipt], ['/presupuestos', 'Presupuestos', PieChart]] },
-  { section: 'Tesorería', items: [['/bancos', 'Bancos y caja', Landmark]] },
+  { section: 'Tesorería', items: [['/bancos', 'Bancos y caja', Landmark], ['/nomina', 'Nómina y pagos', HandCoins]] },
   { section: 'Contabilidad', items: [['/contabilidad/asientos', 'Diario general', BookOpen], ['/contabilidad/catalogo', 'Catálogo de cuentas', Library], ['/reportes', 'Estados financieros', BarChart3], ['/proyeccion', 'Proyección', TrendingUp], ['/impuestos', 'Impuestos DGII', Scale, 'formal']] },
 ];
+
+// Módulo de permisos de cada sección del menú
+const NAV_MOD = {
+  '/': 'resumen', '/facturas': 'ventas', '/cotizaciones': 'ventas', '/recurrentes': 'ventas', '/productos': 'ventas', '/clientes': 'contactos',
+  '/gastos': 'gastos', '/presupuestos': 'gastos', '/bancos': 'bancos', '/nomina': 'nomina', '/contabilidad/asientos': 'contabilidad',
+  '/contabilidad/catalogo': 'contabilidad', '/reportes': 'contabilidad', '/proyeccion': 'resumen', '/impuestos': 'impuestos',
+};
+export const visibleNav = (company, perm) => NAV
+  .map((g) => ({ ...g, items: g.items.filter(([to, , , f]) => (f !== 'formal' || company?.is_formal) && perm(NAV_MOD[to]) !== 'none') }))
+  .filter((g) => g.items.length);
 
 function CompanySwitcher({ onDone }) {
   const { company, companies, applyToken, role } = useAuth();
@@ -77,16 +87,16 @@ function CompanySwitcher({ onDone }) {
 }
 
 function Sidebar({ onNavigate }) {
-  const { company, user, logout, can } = useAuth();
+  const { company, user, logout, can, perm } = useAuth();
   return (
     <div className="h-full flex flex-col bg-ink text-white">
       <div className="px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-4"><Logo /></div>
       <div className="px-3 pb-3"><CompanySwitcher onDone={onNavigate} /></div>
       <nav className="flex-1 overflow-y-auto px-3 pb-4">
-        {NAV.map((g) => (
+        {visibleNav(company, perm).map((g) => (
           <div key={g.section} className="mt-4">
             <div className="px-3 mb-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">{g.section}</div>
-            {g.items.filter(([, , , f]) => f !== 'formal' || company?.is_formal).map(([to, label, Icon]) => (
+            {g.items.map(([to, label, Icon]) => (
               <NavLink key={to} to={to} end={to === '/'} onClick={onNavigate}
                 className={({ isActive }) => cx('flex items-center gap-3 h-9 px-3 rounded-lg text-[13.5px] transition',
                   isActive ? 'tick bg-white/[0.07] text-white font-semibold' : 'text-white/65 hover:text-white hover:bg-white/[0.04]')}>
@@ -119,8 +129,15 @@ function Sidebar({ onNavigate }) {
 
 export default function Layout() {
   const [mobile, setMobile] = useState(false);
-  const { company } = useAuth();
+  const { company, perm } = useAuth();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  // sin acceso al módulo de esta pantalla (p. ej. el inicio): ir a la primera sección permitida
+  const modHere = NAV_MOD[pathname === '/' ? '/' : Object.keys(NAV_MOD).filter((k) => k !== '/' && pathname.startsWith(k)).sort((x, y) => y.length - x.length)[0]];
+  const blocked = modHere && perm(modHere) === 'none';
+  useEffect(() => {
+    if (blocked) navigate(visibleNav(company, perm)[0]?.items[0]?.[0] || '/ajustes', { replace: true });
+  }, [blocked, pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   // el menú del teléfono se cierra al cambiar de pantalla y bloquea el scroll de fondo mientras está abierto
   useEffect(() => { setMobile(false); window.scrollTo(0, 0); }, [pathname]);
   useEffect(() => { document.body.style.overflow = mobile ? 'hidden' : ''; return () => { document.body.style.overflow = ''; }; }, [mobile]);
@@ -145,7 +162,7 @@ export default function Layout() {
       <main className="px-4 sm:px-8 pt-6 sm:pt-9 pb-[max(2rem,env(safe-area-inset-bottom))] max-w-[1320px] mx-auto">
         {!company?.is_formal && <InformalHint />}
         <ErrorBoundary resetKey={pathname}>
-          <Suspense fallback={<Loading />}><Outlet /></Suspense>
+          {blocked ? <Loading /> : <Suspense fallback={<Loading />}><Outlet /></Suspense>}
         </ErrorBoundary>
       </main>
     </div>
