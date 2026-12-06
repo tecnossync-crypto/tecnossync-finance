@@ -77,8 +77,10 @@ export default function Statement() {
           </div>
           {sharing && <>
             <div className="grid sm:grid-cols-2 gap-x-6 gap-y-3 pt-3 border-t border-line">
+              <Toggle checked={opts.balance} onChange={(v) => setOpts({ balance: v })} label="Mostrar saldo pendiente"
+                hint={opts.balance ? 'Verá cuánto se le debe en total.' : 'Solo la lista de sus facturas, sin saldo ni totales.'} />
               <Toggle checked={opts.payments} onChange={(v) => setOpts({ payments: v })} label="Mostrar pagos realizados"
-                hint={opts.payments ? 'Muestra todos los movimientos del período con su balance.' : 'Solo verá sus facturas pendientes y el saldo.'} />
+                hint={opts.payments ? 'Muestra los pagos del período junto a sus facturas.' : 'No verá lo que se le ha pagado.'} />
               <Toggle checked={opts.retentions} onChange={(v) => setOpts({ retentions: v })} label="Mostrar retenciones ISR / ITBIS"
                 hint="Monto de su factura, lo retenido y el neto a pagar." />
               <Toggle checked={opts.aging} onChange={(v) => setOpts({ aging: v })} label="Mostrar vencimientos" hint="Fecha de vencimiento y días vencidos." />
@@ -149,7 +151,7 @@ export default function Statement() {
               <tr key={i} className="border-b border-[#e6e6e6] align-top">
                 <td className="py-2 pr-2 num whitespace-nowrap">{dateShort(l.date)}</td>
                 <td className="py-2 px-2">
-                  <div>{KIND[l.kind]}</div>
+                  <div>{supplier && l.kind === 'payment' ? 'Pago realizado' : KIND[l.kind]}</div>
                   {l.ref && <Link to={docLink(l)} className="num text-[11.5px] text-[#666] hover:underline">{l.ref}</Link>}
                 </td>
                 <td className="py-2 px-2 text-[#555]">{l.detail ? PAY_LABEL(l.detail) : l.due_date ? `Vence ${dateShort(l.due_date)}` : ''}</td>
@@ -208,7 +210,7 @@ export default function Statement() {
   );
 }
 
-const SHARE_DEFAULT = { payments: false, retentions: false, aging: false, payRef: false, detail: false, note: '' };
+const SHARE_DEFAULT = { balance: false, payments: false, retentions: false, aging: false, payRef: false, detail: false, note: '' };
 const TH = 'text-left text-[10.5px] font-mono uppercase tracking-[0.12em] text-[#666]';
 
 // Estado para enviar al proveedor: sus facturas (por NCF) y lo que se le debe, sin datos internos
@@ -222,6 +224,8 @@ function SupplierSheet({ data, opts, company, logo }) {
   // sin pagos: solo facturas pendientes registradas en el período elegido
   const open = data.open.filter((o) => o.date >= data.from && o.date <= data.to);
   const pending = open.reduce((s, o) => s + Number(o.balance), 0);
+  const invoices = data.lines.filter((l) => l.kind === 'expense');
+  const anyRetInv = opts.retentions && invoices.some((r) => ret(r) > 0);
   const anyRet = opts.retentions && (opts.payments ? data.lines : open).some((r) => ret(r) > 0);
   const docCell = (l) => (
     <>
@@ -248,7 +252,7 @@ function SupplierSheet({ data, opts, company, logo }) {
         </div>
         <div className="sm:text-right">
           <div className="font-display text-[19px] font-semibold uppercase tracking-wide" style={{ color: accent }}>Estado de cuenta</div>
-          <div className="text-[12px] text-[#555] mt-1">{opts.payments ? 'Facturas y pagos' : 'Facturas pendientes de pago'}</div>
+          <div className="text-[12px] text-[#555] mt-1">{opts.payments ? 'Facturas y pagos' : opts.balance ? 'Facturas pendientes de pago' : 'Relación de facturas'}</div>
           <div className="num text-[12.5px] mt-2">{dateShort(data.from)} — {dateShort(data.to)}</div>
           <div className="text-[11.5px] text-[#777] mt-0.5">Emitido el {dateShort(today())}</div>
         </div>
@@ -262,7 +266,7 @@ function SupplierSheet({ data, opts, company, logo }) {
             {c.tax_id && <div>{c.id_type === 'cedula' ? 'Cédula' : 'RNC'}: <span className="num">{c.tax_id}</span></div>}
           </div>
         </div>
-        <div className="rounded-lg p-4 text-[12.5px] space-y-1.5" style={{ background: '#F6F4FA' }}>
+        {opts.balance && <div className="rounded-lg p-4 text-[12.5px] space-y-1.5" style={{ background: '#F6F4FA' }}>
           {opts.payments ? <>
             <Row label="Balance anterior" value={data.opening} c={cur} />
             <Row label="Facturado en el período" value={data.charges} c={cur} />
@@ -272,30 +276,54 @@ function SupplierSheet({ data, opts, company, logo }) {
             <span className="font-semibold">Saldo pendiente</span>
             <span className="num text-[18px] font-semibold">{money(opts.payments ? data.closing : pending, cur)}</span>
           </div>
-        </div>
+        </div>}
       </section>
 
       {opts.payments ? (
         <div className="doc-scroll"><table className="w-full min-w-[540px] text-[12.5px]">
           <thead><tr className={TH} style={{ borderBottom: '1.5px solid #111' }}>
             <th className="py-2 pr-2">Fecha</th><th className="py-2 px-2">Documento</th>
-            <th className="py-2 px-2 text-right">{anyRet ? 'Neto a pagar' : 'Facturado'}</th><th className="py-2 px-2 text-right">Pagado</th><th className="py-2 pl-2 text-right">Balance</th>
+            <th className="py-2 px-2 text-right">{anyRet ? 'Neto a pagar' : 'Facturado'}</th><th className="py-2 px-2 text-right">Pagado</th>{opts.balance && <th className="py-2 pl-2 text-right">Balance</th>}
           </tr></thead>
           <tbody>
-            <tr className="border-b border-[#e6e6e6] text-[#555]">
+            {opts.balance && <tr className="border-b border-[#e6e6e6] text-[#555]">
               <td className="py-2 pr-2 num">{dateShort(data.from)}</td><td className="py-2 px-2" colSpan={3}>Balance anterior</td>
               <td className="py-2 pl-2 text-right num">{m(data.opening)}</td>
-            </tr>
+            </tr>}
             {data.lines.map((l, i) => (
               <tr key={i} className="border-b border-[#e6e6e6] align-top">
                 <td className="py-2 pr-2 num whitespace-nowrap">{dateShort(l.date)}</td>
                 <td className="py-2 px-2">{docCell(l)}</td>
                 <td className="py-2 px-2 text-right num">{l.charge ? m(l.charge) : ''}</td>
                 <td className="py-2 px-2 text-right num">{l.credit ? m(l.credit) : ''}</td>
-                <td className="py-2 pl-2 text-right num font-semibold">{m(l.balance)}</td>
+                {opts.balance && <td className="py-2 pl-2 text-right num font-semibold">{m(l.balance)}</td>}
               </tr>
             ))}
             {data.lines.length === 0 && <tr><td colSpan={5} className="py-6 text-center text-[#777]">Sin movimientos en el período.</td></tr>}
+          </tbody>
+        </table></div>
+      ) : !opts.balance ? (
+        <div className="doc-scroll"><table className="w-full min-w-[480px] text-[12.5px]">
+          <thead><tr className={TH} style={{ borderBottom: '1.5px solid #111' }}>
+            <th className="py-2 pr-2">Factura (NCF)</th><th className="py-2 px-2">Fecha</th>
+            {opts.aging && <th className="py-2 px-2">Vence</th>}
+            <th className="py-2 px-2 text-right">Monto factura</th>
+            {anyRetInv && <><th className="py-2 px-2 text-right">Retenido</th><th className="py-2 pl-2 text-right">Neto</th></>}
+          </tr></thead>
+          <tbody>
+            {invoices.map((l, i) => (
+              <tr key={i} className="border-b border-[#e6e6e6] align-top">
+                <td className="py-2 pr-2"><span className="num">{l.ref || 'Sin NCF'}</span>{opts.detail && l.detail && <div className="text-[11.5px] text-[#666]">{l.detail}</div>}</td>
+                <td className="py-2 px-2 num whitespace-nowrap">{dateShort(l.date)}</td>
+                {opts.aging && <td className="py-2 px-2 num whitespace-nowrap">{l.due_date ? dateShort(l.due_date) : '—'}</td>}
+                <td className="py-2 px-2 text-right num">{m(l.gross)}</td>
+                {anyRetInv && <>
+                  <td className="py-2 px-2 text-right num">{ret(l) > 0 ? m(ret(l)) : '—'}{ret(l) > 0 && <div className="text-[11px] text-[#777]">{retText(l)}</div>}</td>
+                  <td className="py-2 pl-2 text-right num">{m(l.charge)}</td>
+                </>}
+              </tr>
+            ))}
+            {invoices.length === 0 && <tr><td colSpan={6} className="py-6 text-center text-[#777]">No hay facturas en el período.</td></tr>}
           </tbody>
         </table></div>
       ) : (
@@ -331,7 +359,7 @@ function SupplierSheet({ data, opts, company, logo }) {
         </table></div>
       )}
 
-      {anyRet && <p className="mt-4 text-[11.5px] text-[#666]">Las retenciones de ISR e ITBIS se reportan a la DGII a su nombre y se le entrega el comprobante de retención correspondiente.</p>}
+      {(anyRet || (!opts.balance && !opts.payments && anyRetInv)) && <p className="mt-4 text-[11.5px] text-[#666]">Las retenciones de ISR e ITBIS se reportan a la DGII a su nombre y se le entrega el comprobante de retención correspondiente.</p>}
       {opts.note?.trim() && (
         <section className="mt-6 rounded-lg p-4 text-[12.5px]" style={{ background: '#F6F4FA' }}>
           <div className="text-[10.5px] font-mono uppercase tracking-[0.14em] text-[#777] mb-1.5">Nota</div>
