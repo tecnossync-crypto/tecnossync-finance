@@ -5,7 +5,7 @@ const LETTER = { w: 215.9, h: 279.4 }; // mm
 const PX_PER_MM = 96 / 25.4;
 const SCALE = 2;
 
-export async function downloadPdf(el, filename, { ticket = false } = {}) {
+export async function downloadPdf(el, filename, { ticket = false, share = false } = {}) {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
   await document.fonts?.ready;
 
@@ -31,8 +31,7 @@ export async function downloadPdf(el, filename, { ticket = false } = {}) {
   if (ticket) {
     const pdf = new jsPDF({ unit: 'mm', format: [80, pxH / PX_PER_MM + 8] });
     pdf.addImage(canvas, 'JPEG', 4, 4, 72, pxH / PX_PER_MM, undefined, 'FAST');
-    pdf.save(`${filename}.pdf`);
-    return;
+    return finish(pdf, filename, share);
   }
 
   const pdf = new jsPDF({ unit: 'mm', format: 'letter' });
@@ -61,7 +60,20 @@ export async function downloadPdf(el, filename, { ticket = false } = {}) {
     first = false;
     y = end;
   }
+  return finish(pdf, filename, share);
+}
+
+// En el teléfono abre el menú de compartir (WhatsApp, correo…); si no se puede, descarga
+async function finish(pdf, filename, share) {
+  if (share) {
+    const file = new File([pdf.output('blob')], `${filename}.pdf`, { type: 'application/pdf' });
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: filename }); return 'shared'; }
+      catch (e) { if (e.name === 'AbortError') return 'cancelled'; }
+    }
+  }
   pdf.save(`${filename}.pdf`);
+  return 'saved';
 }
 
 // Nombre de archivo seguro a partir de un título

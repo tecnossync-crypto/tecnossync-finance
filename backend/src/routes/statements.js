@@ -23,10 +23,11 @@ const MOVES = {
      WHERE p.company_id=$1 AND p.direction='in' AND i.contact_id=$2 AND i.currency=$4`,
   supplier: `
     SELECT e.date, 'expense' AS kind, e.id AS doc_id, COALESCE(e.ncf, '') AS ref, e.due_date, e.description AS detail,
-           (e.total - e.itbis_retained - e.isr_retained) AS charge, 0 AS credit
+           (e.total - e.itbis_retained - e.isr_retained) AS charge, 0 AS credit,
+           e.total AS gross, e.isr_retained AS ret_isr, e.itbis_retained AS ret_itbis
       FROM expenses e WHERE e.company_id=$1 AND e.contact_id=$2 AND e.status <> 'void' AND $4::text = 'DOP'
     UNION ALL
-    SELECT p.date, 'payment', e.id, COALESCE(e.ncf, ''), NULL, concat_ws(' · ', p.method, p.reference), 0, p.amount
+    SELECT p.date, 'payment', e.id, COALESCE(e.ncf, ''), NULL, concat_ws(' · ', p.method, p.reference), 0, p.amount, 0, 0, 0
       FROM payments p JOIN expenses e ON e.id=p.expense_id
      WHERE p.company_id=$1 AND p.direction='out' AND e.contact_id=$2 AND e.status <> 'void' AND $4::text = 'DOP'`,
 };
@@ -36,7 +37,8 @@ const OPEN = {
                     (total - itbis_retained - isr_retained - paid) AS balance
                FROM invoices WHERE company_id=$1 AND contact_id=$2 AND doc_type='invoice' AND status IN ('issued','partial') AND currency=$3 ORDER BY date`,
   supplier: `SELECT id, COALESCE(ncf, '') AS ref, date, due_date, description AS detail, (total - itbis_retained - isr_retained) AS amount,
-                    (total - itbis_retained - isr_retained - paid) AS balance
+                    (total - itbis_retained - isr_retained - paid) AS balance,
+                    total AS gross, isr_retained AS ret_isr, itbis_retained AS ret_itbis
                FROM expenses WHERE company_id=$1 AND contact_id=$2 AND status IN ('pending','partial') AND $3::text = 'DOP' ORDER BY date`,
 };
 

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Share2 } from 'lucide-react';
 import { api, fetchBlob } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { dateShort, money, today } from '../lib/format';
-import { ErrorBox, Input, Loading, Tabs, useData, cx } from '../components/ui';
+import { ErrorBox, Input, Loading, Tabs, Textarea, Toggle, useData, cx } from '../components/ui';
 import PdfButton from '../components/PdfButton';
 
 const KIND = { invoice: 'Factura', credit_note: 'Nota de crédito', payment: 'Pago recibido', expense: 'Compra / gasto' };
@@ -22,6 +22,9 @@ export default function Statement() {
   const side = params.get('lado') || '';
   const currency = params.get('moneda') || '';
   const { data, loading, error } = useData(() => api.get(`/contacts/${id}/statement?from=${from}&to=${to}${side ? `&side=${side}` : ''}${currency ? `&currency=${currency}` : ''}`), [id, from, to, side, currency]);
+  const shared = params.get('vista') === 'proveedor';
+  const [opts, setOptsRaw] = useState(() => ({ ...SHARE_DEFAULT, ...JSON.parse(localStorage.getItem('stmt_share') || '{}') }));
+  const setOpts = (patch) => setOptsRaw((o) => { const n = { ...o, ...patch }; localStorage.setItem('stmt_share', JSON.stringify({ ...n, note: undefined })); return n; });
   const setParam = (k, v) => { const p = new URLSearchParams(params); p.set(k, v); setParams(p, { replace: true }); };
 
   useEffect(() => {
@@ -37,6 +40,8 @@ export default function Statement() {
     document.title = `Estado de cuenta ${data.contact.name} ${data.to}`;
     return () => { document.title = prev; };
   }, [data]);
+  const isSupplier = data?.side === 'supplier';
+  const sharing = shared && isSupplier;
 
   if (error) return <div className="max-w-md"><ErrorBox error={error} /></div>;
   if (loading || !data) return <Loading />;
@@ -56,9 +61,36 @@ export default function Statement() {
           <Input type="date" className="w-[150px]" value={from} onChange={(e) => setParam('desde', e.target.value)} />
           <span className="text-text-faint">→</span>
           <Input type="date" className="w-[150px]" value={to} onChange={(e) => setParam('hasta', e.target.value)} />
+          {sharing && <PdfButton share className="btn-ghost" label="Compartir" icon={Share2} />}
           <PdfButton />
         </div>
       </div>
+
+      {isSupplier && (
+        <div className="no-print max-w-[900px] mx-auto mb-4 card p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="font-semibold text-[14px]">¿Para quién es este estado?</div>
+              <div className="text-[12.5px] text-text-muted">La versión para el proveedor quita lo interno y deja solo lo que le corresponde ver.</div>
+            </div>
+            <Tabs tabs={[['interna', 'Uso interno'], ['proveedor', 'Para el proveedor']]} value={sharing ? 'proveedor' : 'interna'} onChange={(v) => setParam('vista', v)} />
+          </div>
+          {sharing && <>
+            <div className="grid sm:grid-cols-2 gap-x-6 gap-y-3 pt-3 border-t border-line">
+              <Toggle checked={opts.payments} onChange={(v) => setOpts({ payments: v })} label="Mostrar pagos realizados"
+                hint={opts.payments ? 'Muestra todos los movimientos del período con su balance.' : 'Solo verá sus facturas pendientes y el saldo.'} />
+              <Toggle checked={opts.retentions} onChange={(v) => setOpts({ retentions: v })} label="Mostrar retenciones ISR / ITBIS"
+                hint="Monto de su factura, lo retenido y el neto a pagar." />
+              <Toggle checked={opts.aging} onChange={(v) => setOpts({ aging: v })} label="Mostrar vencimientos" hint="Fecha de vencimiento y días vencidos." />
+              {opts.payments && <Toggle checked={opts.payRef} onChange={(v) => setOpts({ payRef: v })} label="Forma de pago y referencia" hint="Transferencia, cheque, número de referencia." />}
+              <Toggle checked={opts.detail} onChange={(v) => setOpts({ detail: v })} label="Descripción interna del gasto" hint="Normalmente no: es cómo lo registraste tú." />
+            </div>
+            <Textarea placeholder="Nota para el proveedor (opcional). Ej.: Estas facturas se pagarán el próximo viernes." value={opts.note || ''} onChange={(e) => setOpts({ note: e.target.value })} />
+          </>}
+        </div>
+      )}
+
+      {sharing ? <SupplierSheet data={data} opts={opts} company={company} logo={logo} /> : <>
 
       <article className="print-sheet card bg-white p-4 sm:p-10 max-w-[900px] w-full mx-auto text-[13px] text-[#111]">
         <header className="flex flex-col sm:flex-row justify-between gap-6 pb-6" style={{ borderBottom: `3px solid ${accent}` }}>
@@ -171,7 +203,146 @@ export default function Statement() {
           {supplier ? 'Estado de cuenta según nuestros registros.' : 'Si ya realizó su pago, por favor ignore este estado o envíenos el comprobante. ¡Gracias!'}
         </p>
       </article>
+      </>}
     </>
+  );
+}
+
+const SHARE_DEFAULT = { payments: false, retentions: false, aging: false, payRef: false, detail: false, note: '' };
+const TH = 'text-left text-[10.5px] font-mono uppercase tracking-[0.12em] text-[#666]';
+
+// Estado para enviar al proveedor: sus facturas (por NCF) y lo que se le debe, sin datos internos
+function SupplierSheet({ data, opts, company, logo }) {
+  const c = data.contact;
+  const cur = 'DOP';
+  const accent = company.accent_color || '#8B2FC9';
+  const m = (v) => money(v, cur, { symbol: false });
+  const ret = (r) => Number(r.ret_isr || 0) + Number(r.ret_itbis || 0);
+  const retText = (r) => [Number(r.ret_isr) > 0 && `ISR ${m(r.ret_isr)}`, Number(r.ret_itbis) > 0 && `ITBIS ${m(r.ret_itbis)}`].filter(Boolean).join(' · ');
+  // sin pagos: solo facturas pendientes registradas en el período elegido
+  const open = data.open.filter((o) => o.date >= data.from && o.date <= data.to);
+  const pending = open.reduce((s, o) => s + Number(o.balance), 0);
+  const anyRet = opts.retentions && (opts.payments ? data.lines : open).some((r) => ret(r) > 0);
+  const docCell = (l) => (
+    <>
+      <div>{l.kind === 'payment' ? 'Pago' : 'Factura'}{l.ref && <span className="num text-[#666]"> {l.ref}</span>}</div>
+      {opts.retentions && l.kind !== 'payment' && ret(l) > 0 && <div className="text-[11.5px] text-[#666]">Factura {m(l.gross)} − retenido {retText(l)}</div>}
+      {opts.detail && l.kind !== 'payment' && l.detail && <div className="text-[11.5px] text-[#666]">{l.detail}</div>}
+      {opts.payRef && l.kind === 'payment' && l.detail && <div className="text-[11.5px] text-[#666]">{PAY_LABEL(l.detail)}</div>}
+      {opts.aging && l.kind !== 'payment' && l.due_date && <div className="text-[11.5px] text-[#666]">Vence {dateShort(l.due_date)}</div>}
+    </>
+  );
+  return (
+    <article className="print-sheet card bg-white p-4 sm:p-10 max-w-[900px] w-full mx-auto text-[13px] text-[#111]">
+      <header className="flex flex-col sm:flex-row justify-between gap-6 pb-6" style={{ borderBottom: `3px solid ${accent}` }}>
+        <div className="flex gap-4">
+          {logo && <img src={logo} alt="" className="h-16 w-16 object-contain" />}
+          <div>
+            <div className="font-display text-[22px] font-semibold leading-tight">{company.trade_name || company.name}</div>
+            <div className="text-[12px] text-[#555] mt-1 leading-relaxed">
+              {company.is_formal && company.rnc && <div>RNC: <b className="num">{company.rnc}</b></div>}
+              {company.address && <div>{company.address}</div>}
+              {[company.phone, company.email].filter(Boolean).join(' · ')}
+            </div>
+          </div>
+        </div>
+        <div className="sm:text-right">
+          <div className="font-display text-[19px] font-semibold uppercase tracking-wide" style={{ color: accent }}>Estado de cuenta</div>
+          <div className="text-[12px] text-[#555] mt-1">{opts.payments ? 'Facturas y pagos' : 'Facturas pendientes de pago'}</div>
+          <div className="num text-[12.5px] mt-2">{dateShort(data.from)} — {dateShort(data.to)}</div>
+          <div className="text-[11.5px] text-[#777] mt-0.5">Emitido el {dateShort(today())}</div>
+        </div>
+      </header>
+
+      <section className="grid sm:grid-cols-[1.3fr_1fr] gap-6 py-6">
+        <div>
+          <div className="text-[10.5px] font-mono uppercase tracking-[0.14em] text-[#777] mb-1.5">Proveedor</div>
+          <div className="font-semibold text-[15px]">{c.name}</div>
+          <div className="text-[12.5px] text-[#555] leading-relaxed">
+            {c.tax_id && <div>{c.id_type === 'cedula' ? 'Cédula' : 'RNC'}: <span className="num">{c.tax_id}</span></div>}
+          </div>
+        </div>
+        <div className="rounded-lg p-4 text-[12.5px] space-y-1.5" style={{ background: '#F6F4FA' }}>
+          {opts.payments ? <>
+            <Row label="Balance anterior" value={data.opening} c={cur} />
+            <Row label="Facturado en el período" value={data.charges} c={cur} />
+            <Row label="Pagado en el período" value={-data.credits} c={cur} />
+          </> : <div className="flex justify-between"><span className="text-[#555]">Facturas pendientes</span><span className="num">{open.length}</span></div>}
+          <div className="flex justify-between items-baseline pt-2 mt-1" style={{ borderTop: '1.5px solid #111' }}>
+            <span className="font-semibold">Saldo pendiente</span>
+            <span className="num text-[18px] font-semibold">{money(opts.payments ? data.closing : pending, cur)}</span>
+          </div>
+        </div>
+      </section>
+
+      {opts.payments ? (
+        <div className="doc-scroll"><table className="w-full min-w-[540px] text-[12.5px]">
+          <thead><tr className={TH} style={{ borderBottom: '1.5px solid #111' }}>
+            <th className="py-2 pr-2">Fecha</th><th className="py-2 px-2">Documento</th>
+            <th className="py-2 px-2 text-right">{anyRet ? 'Neto a pagar' : 'Facturado'}</th><th className="py-2 px-2 text-right">Pagado</th><th className="py-2 pl-2 text-right">Balance</th>
+          </tr></thead>
+          <tbody>
+            <tr className="border-b border-[#e6e6e6] text-[#555]">
+              <td className="py-2 pr-2 num">{dateShort(data.from)}</td><td className="py-2 px-2" colSpan={3}>Balance anterior</td>
+              <td className="py-2 pl-2 text-right num">{m(data.opening)}</td>
+            </tr>
+            {data.lines.map((l, i) => (
+              <tr key={i} className="border-b border-[#e6e6e6] align-top">
+                <td className="py-2 pr-2 num whitespace-nowrap">{dateShort(l.date)}</td>
+                <td className="py-2 px-2">{docCell(l)}</td>
+                <td className="py-2 px-2 text-right num">{l.charge ? m(l.charge) : ''}</td>
+                <td className="py-2 px-2 text-right num">{l.credit ? m(l.credit) : ''}</td>
+                <td className="py-2 pl-2 text-right num font-semibold">{m(l.balance)}</td>
+              </tr>
+            ))}
+            {data.lines.length === 0 && <tr><td colSpan={5} className="py-6 text-center text-[#777]">Sin movimientos en el período.</td></tr>}
+          </tbody>
+        </table></div>
+      ) : (
+        <div className="doc-scroll"><table className="w-full min-w-[540px] text-[12.5px]">
+          <thead><tr className={TH} style={{ borderBottom: '1.5px solid #111' }}>
+            <th className="py-2 pr-2">Factura (NCF)</th><th className="py-2 px-2">Fecha</th>
+            {opts.aging && <><th className="py-2 px-2">Vence</th><th className="py-2 px-2 text-right">Días vencida</th></>}
+            {anyRet && <><th className="py-2 px-2 text-right">Monto factura</th><th className="py-2 px-2 text-right">Retenido</th></>}
+            <th className="py-2 pl-2 text-right">Pendiente</th>
+          </tr></thead>
+          <tbody>
+            {open.map((o) => (
+              <tr key={o.id} className="border-b border-[#e6e6e6] align-top">
+                <td className="py-2 pr-2"><span className="num">{o.ref || 'Sin NCF'}</span>{opts.detail && o.detail && <div className="text-[11.5px] text-[#666]">{o.detail}</div>}</td>
+                <td className="py-2 px-2 num whitespace-nowrap">{dateShort(o.date)}</td>
+                {opts.aging && <>
+                  <td className="py-2 px-2 num whitespace-nowrap">{dateShort(o.due_date)}</td>
+                  <td className="py-2 px-2 text-right num">{o.days_overdue || '—'}</td>
+                </>}
+                {anyRet && <>
+                  <td className="py-2 px-2 text-right num">{m(o.gross)}</td>
+                  <td className="py-2 px-2 text-right num">{ret(o) > 0 ? <span title={retText(o)}>{m(ret(o))}</span> : '—'}{ret(o) > 0 && <div className="text-[11px] text-[#777]">{retText(o)}</div>}</td>
+                </>}
+                <td className="py-2 pl-2 text-right num font-semibold">{m(o.balance)}</td>
+              </tr>
+            ))}
+            {open.length === 0 && <tr><td colSpan={7} className="py-6 text-center text-[#777]">No hay facturas pendientes en el período.</td></tr>}
+            {open.length > 0 && <tr style={{ borderTop: '1.5px solid #111' }}>
+              <td className="py-2 pr-2 font-semibold" colSpan={1 + 1 + (opts.aging ? 2 : 0) + (anyRet ? 2 : 0)}>Total pendiente</td>
+              <td className="py-2 pl-2 text-right num font-semibold">{m(pending)}</td>
+            </tr>}
+          </tbody>
+        </table></div>
+      )}
+
+      {anyRet && <p className="mt-4 text-[11.5px] text-[#666]">Las retenciones de ISR e ITBIS se reportan a la DGII a su nombre y se le entrega el comprobante de retención correspondiente.</p>}
+      {opts.note?.trim() && (
+        <section className="mt-6 rounded-lg p-4 text-[12.5px]" style={{ background: '#F6F4FA' }}>
+          <div className="text-[10.5px] font-mono uppercase tracking-[0.14em] text-[#777] mb-1.5">Nota</div>
+          <div className="whitespace-pre-line">{opts.note.trim()}</div>
+        </section>
+      )}
+      <p className="mt-8 text-center text-[11px] text-[#777] leading-relaxed">
+        Este estado refleja las facturas registradas en nuestros sistemas a la fecha de emisión.<br />
+        Si encuentra alguna diferencia, le agradecemos comunicarse con nosotros para conciliar.
+      </p>
+    </article>
   );
 }
 
