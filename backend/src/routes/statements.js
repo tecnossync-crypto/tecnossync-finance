@@ -9,32 +9,39 @@ const { assertContact } = require('../middleware/perms');
 const MOVES = {
   customer: `
     SELECT i.date, 'invoice' AS kind, i.id AS doc_id, COALESCE(i.ncf, i.number) AS ref, i.due_date, i.period AS detail,
-           (i.total - i.itbis_retained - i.isr_retained) AS charge, 0 AS credit
+           (i.total - i.itbis_retained - i.isr_retained) AS charge, 0 AS credit,
+           i.total AS gross, i.isr_retained AS ret_isr, i.itbis_retained AS ret_itbis,
+           (SELECT COALESCE(SUM(p.amount + p.fee), 0) FROM payments p WHERE p.company_id=$1 AND p.invoice_id=i.id AND p.date <= $3) AS paid_to,
+           (SELECT COALESCE(SUM(n.total - n.itbis_retained - n.isr_retained), 0) FROM invoices n
+             WHERE n.company_id=$1 AND n.ref_invoice_id=i.id AND n.doc_type='credit_note' AND n.status NOT IN ('draft','void') AND n.date <= $3) AS credited
       FROM invoices i WHERE i.company_id=$1 AND i.contact_id=$2 AND i.doc_type='invoice' AND i.status NOT IN ('draft','void') AND i.currency=$4
     UNION ALL
-    SELECT i.date, 'credit_note', i.id, COALESCE(i.ncf, i.number), NULL, NULL, 0, (i.total - i.itbis_retained - i.isr_retained)
+    SELECT i.date, 'credit_note', i.id, COALESCE(i.ncf, i.number), NULL, NULL, 0, (i.total - i.itbis_retained - i.isr_retained),
+           i.total, i.isr_retained, i.itbis_retained, 0, 0
       FROM invoices i WHERE i.company_id=$1 AND i.contact_id=$2 AND i.doc_type='credit_note' AND i.status NOT IN ('draft','void') AND i.currency=$4
     UNION ALL
     SELECT p.date, 'payment', i.id, COALESCE(i.ncf, i.number), NULL,
            concat_ws(' · ', p.method, p.reference, CASE WHEN p.fee > 0 THEN
              (CASE p.fee_type WHEN 'withholding' THEN 'retención ' ELSE 'comisión ' END) || to_char(p.fee, 'FM999,999,990.00') END),
-           0, p.amount + p.fee
+           0, p.amount + p.fee, 0, 0, 0, 0, 0
       FROM payments p JOIN invoices i ON i.id=p.invoice_id
      WHERE p.company_id=$1 AND p.direction='in' AND i.contact_id=$2 AND i.currency=$4`,
   supplier: `
     SELECT e.date, 'expense' AS kind, e.id AS doc_id, COALESCE(e.ncf, '') AS ref, e.due_date, e.description AS detail,
            (e.total - e.itbis_retained - e.isr_retained) AS charge, 0 AS credit,
-           e.total AS gross, e.isr_retained AS ret_isr, e.itbis_retained AS ret_itbis
+           e.total AS gross, e.isr_retained AS ret_isr, e.itbis_retained AS ret_itbis,
+           (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.company_id=$1 AND p.expense_id=e.id AND p.date <= $3) AS paid_to, 0 AS credited
       FROM expenses e WHERE e.company_id=$1 AND e.contact_id=$2 AND e.status <> 'void' AND $4::text = 'DOP'
     UNION ALL
-    SELECT p.date, 'payment', e.id, COALESCE(e.ncf, ''), NULL, concat_ws(' · ', p.method, p.reference), 0, p.amount, 0, 0, 0
+    SELECT p.date, 'payment', e.id, COALESCE(e.ncf, ''), NULL, concat_ws(' · ', p.method, p.reference), 0, p.amount, 0, 0, 0, 0, 0
       FROM payments p JOIN expenses e ON e.id=p.expense_id
      WHERE p.company_id=$1 AND p.direction='out' AND e.contact_id=$2 AND e.status <> 'void' AND $4::text = 'DOP'`,
 };
 
 const OPEN = {
   customer: `SELECT id, COALESCE(ncf, number) AS ref, date, due_date, period AS detail, (total - itbis_retained - isr_retained) AS amount,
-                    (total - itbis_retained - isr_retained - paid) AS balance
+                    (total - itbis_retained - isr_retained - paid) AS balance,
+                    total AS gross, isr_retained AS ret_isr, itbis_retained AS ret_itbis
                FROM invoices WHERE company_id=$1 AND contact_id=$2 AND doc_type='invoice' AND status IN ('issued','partial') AND currency=$3 ORDER BY date`,
   supplier: `SELECT id, COALESCE(ncf, '') AS ref, date, due_date, description AS detail, (total - itbis_retained - isr_retained) AS amount,
                     (total - itbis_retained - isr_retained - paid) AS balance,
