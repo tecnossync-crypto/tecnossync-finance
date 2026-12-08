@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Trash2, Upload, Plus, UserPlus, ShieldCheck } from 'lucide-react';
+import { Trash2, Upload, Plus, UserPlus, ShieldCheck, KeyRound } from 'lucide-react';
+import { ResetPasswordModal } from '../components/PasswordModals';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { date } from '../lib/format';
@@ -179,6 +180,7 @@ function UsersSettings() {
   const { user } = useAuth();
   const { data, reload } = useData(() => api.get('/company/users'), []);
   const [form, setForm] = useState(null);
+  const [pwUser, setPwUser] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => setError(null), [form?.id, !!form]);
   const isNew = form && !form.id;
@@ -217,6 +219,7 @@ function UsersSettings() {
                   <td className="r" onClick={(e) => e.stopPropagation()}>
                     {editable && <div className="flex justify-end gap-1">
                       <button className="btn-ghost btn-sm" onClick={() => open(u)}><ShieldCheck size={14} /> Permisos</button>
+                      <button className="btn-ghost btn-sm" title="Cambiar contraseña" onClick={() => setPwUser(u)}><KeyRound size={14} /></button>
                       <button className="btn-ghost btn-sm hover:text-danger" title="Quitar acceso" onClick={async () => { await api.del(`/company/users/${u.id}`); toast('Acceso retirado'); reload(); }}><Trash2 size={14} /></button>
                     </div>}
                   </td>
@@ -233,6 +236,7 @@ function UsersSettings() {
         <span><b className="text-text">Solo lectura:</b> ver reportes y documentos.</span>
         <span className="sm:col-span-2 mt-1">El rol dice qué acciones puede hacer; los permisos limitan además qué módulos y qué clientes o proveedores ve.</span>
       </div>
+      <ResetPasswordModal user={pwUser} onClose={() => setPwUser(null)} />
       <Modal open={!!form} onClose={() => setForm(null)} title={isNew ? 'Agregar usuario' : `Permisos de ${form?.name || ''}`} wide
         footer={<><button className="btn-ghost" onClick={() => setForm(null)}>Cancelar</button>
           <button className="btn-primary" onClick={save}>{isNew ? 'Agregar' : 'Guardar permisos'}</button></>}>

@@ -1,5 +1,6 @@
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const { query, tx } = require('../db');
 const { allow } = require('../middleware/auth');
 const { normalize } = require('../middleware/perms');
@@ -109,6 +110,43 @@ router.post('/users', allow('admin'), async (req, res) => {
     if (rowCount && req.body.permissions !== undefined) await savePermissions(client, req.cid, user.id, req.body.permissions, req.body.contact_ids);
   });
   res.json({ ok: true });
+});
+
+// El dueño o un administrador le pone una contraseña nueva a un usuario de su equipo (cierra sus sesiones).
+// Si esa persona también entra a otras empresas donde tú no administras, no se puede: debe cambiarla ella misma.
+async function assertCanManagePassword(req, uid) {
+  const fail = (status, error) => { throw Object.assign(new Error(error), { status }); };
+  if (uid === req.user.id) fail(400, 'Para tu propia contraseña usa "Cambiar mi contraseña"');
+  const { rows: [m] } = await query('SELECT role FROM memberships WHERE user_id=$1 AND company_id=$2', [uid, req.cid]);
+  if (!m) fail(404, 'Usuario no encontrado');
+  if (m.role === 'owner') fail(400, 'No se puede cambiar la contraseña del dueño');
+  const { rows: [other] } = await query(
+    `SELECT count(*)::int AS n FROM memberships WHERE user_id=$1 AND company_id NOT IN
+       (SELECT company_id FROM memberships WHERE user_id=$2 AND role IN ('owner','admin'))`, [uid, req.user.id]);
+  if (other.n) fail(403, 'Este usuario también usa otras empresas; debe cambiar su contraseña él mismo');
+}
+
+router.put('/users/:id/password', allow('admin'), async (req, res) => {
+  const { password } = req.body || {};
+  const uid = Number(req.params.id);
+  await assertCanManagePassword(req, uid);
+  if (!password || password.length < 8) return res.status(400).json({ error: 'La contraseña debe tener al menos 8 caracteres' });
+  await query('UPDATE users SET password_hash=$2, password_changed_at=now() WHERE id=$1', [uid, await bcrypt.hash(password, 10)]);
+  res.json({ ok: true });
+});
+
+// Enlace de un solo uso (24 h) para que la persona elija su contraseña. Anula enlaces anteriores sin usar.
+router.post('/users/:id/reset-link', allow('admin'), async (req, res) => {
+  const uid = Number(req.params.id);
+  await assertCanManagePassword(req, uid);
+  const token = crypto.randomBytes(32).toString('base64url');
+  const hash = crypto.createHash('sha256').update(token).digest('hex');
+  await tx(async (client) => {
+    await client.query('DELETE FROM password_resets WHERE user_id=$1 AND used_at IS NULL', [uid]);
+    await client.query(`INSERT INTO password_resets (token_hash, user_id, company_id, created_by, expires_at)
+                        VALUES ($1,$2,$3,$4, now() + interval '24 hours')`, [hash, uid, req.cid, req.user.id]);
+  });
+  res.json({ token, hours: 24 });
 });
 
 router.delete('/users/:id', allow('admin'), async (req, res) => {

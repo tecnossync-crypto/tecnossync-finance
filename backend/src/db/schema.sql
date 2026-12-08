@@ -384,3 +384,18 @@ UPDATE accounts SET system_key='professional_fees' WHERE code='6.2.07' AND syste
    AND NOT EXISTS (SELECT 1 FROM accounts a2 WHERE a2.company_id=accounts.company_id AND a2.system_key='professional_fees');
 UPDATE accounts SET system_key='payroll_payable' WHERE code='2.1.06' AND system_key IS NULL
    AND NOT EXISTS (SELECT 1 FROM accounts a2 WHERE a2.company_id=accounts.company_id AND a2.system_key='payroll_payable');
+
+-- Al cambiar la contrasena se cierran las sesiones abiertas antes de ese momento
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMPTZ;
+
+-- Enlaces de un solo uso para restablecer la contrasena (se guarda solo el hash del enlace)
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash  TEXT PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  company_id  INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  expires_at  TIMESTAMPTZ NOT NULL,
+  used_at     TIMESTAMPTZ,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS password_resets_user ON password_resets(user_id);

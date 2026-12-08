@@ -1,5 +1,6 @@
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const { query, tx } = require('../db');
 const { sign, requireAuth } = require('../middleware/auth');
 const { loadPerms } = require('../middleware/perms');
@@ -34,6 +35,45 @@ router.post('/login', async (req, res) => {
   );
   if (!m) return res.status(403).json({ error: 'Tu usuario no pertenece a ninguna empresa' });
   res.json({ token: sign(user.id, m.company_id) });
+});
+
+// Cambiar mi propia contraseña (pide la actual). Devuelve una sesión nueva; las demás se cierran.
+router.post('/password', requireAuth, async (req, res) => {
+  const { current, password } = req.body || {};
+  if (!password || password.length < 8) return res.status(400).json({ error: 'La contraseña nueva debe tener al menos 8 caracteres' });
+  const { rows: [u] } = await query('SELECT password_hash FROM users WHERE id=$1', [req.user.id]);
+  if (!(await bcrypt.compare(current || '', u.password_hash))) return res.status(400).json({ error: 'La contraseña actual no es correcta' });
+  await query('UPDATE users SET password_hash=$2, password_changed_at=now() WHERE id=$1', [req.user.id, await bcrypt.hash(password, 10)]);
+  res.json({ token: sign(req.user.id, req.cid) });
+});
+
+// Restablecer con enlace de un solo uso (lo genera un administrador en Ajustes → Usuarios)
+const RESET_SQL = `SELECT r.user_id, r.company_id, u.name, u.email, c.name AS company_name
+     FROM password_resets r JOIN users u ON u.id=r.user_id JOIN companies c ON c.id=r.company_id
+     JOIN memberships m ON m.user_id=r.user_id AND m.company_id=r.company_id
+    WHERE r.token_hash=$1 AND r.used_at IS NULL AND r.expires_at > now()`;
+const resetHash = (t) => crypto.createHash('sha256').update(String(t || '')).digest('hex');
+const BAD_LINK = { error: 'Este enlace ya se usó o venció. Pide uno nuevo al administrador de tu empresa.' };
+
+router.get('/reset/:token', async (req, res) => {
+  const { rows: [r] } = await query(RESET_SQL, [resetHash(req.params.token)]);
+  if (!r) return res.status(400).json(BAD_LINK);
+  res.json({ name: r.name, email: r.email, company: r.company_name });
+});
+
+router.post('/reset/:token', async (req, res) => {
+  const { password } = req.body || {};
+  if (!password || password.length < 8) return res.status(400).json({ error: 'La contraseña debe tener al menos 8 caracteres' });
+  const hash = resetHash(req.params.token);
+  const r = await tx(async (client) => {
+    const { rows: [row] } = await client.query(`${RESET_SQL} FOR UPDATE OF r`, [hash]);
+    if (!row) return null;
+    await client.query('UPDATE password_resets SET used_at=now() WHERE token_hash=$1', [hash]);
+    await client.query('UPDATE users SET password_hash=$2, password_changed_at=now() WHERE id=$1', [row.user_id, await bcrypt.hash(password, 10)]);
+    return row;
+  });
+  if (!r) return res.status(400).json(BAD_LINK);
+  res.json({ token: sign(r.user_id, r.company_id) });
 });
 
 router.get('/me', requireAuth, loadPerms, async (req, res) => {

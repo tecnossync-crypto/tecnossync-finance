@@ -2,7 +2,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutGrid, FileText, FileSignature, Receipt, Users, Package, Landmark, PieChart, BookOpen, Library,
-  BarChart3, Building2, Settings, LogOut, ChevronsUpDown, Menu, X, Plus, Check, Scale, Repeat, TrendingUp, HandCoins,
+  BarChart3, Building2, Settings, LogOut, KeyRound, ChevronsUpDown, Menu, X, Plus, Check, Scale, Repeat, TrendingUp, HandCoins,
 } from 'lucide-react';
 import { Logo } from './Logo';
 import { useAuth } from '../lib/auth';
@@ -10,6 +10,7 @@ import { api } from '../lib/api';
 import { ROLES } from '../lib/constants';
 import { cx, Modal, Field, Input, Toggle, useToast, Loading } from './ui';
 import ErrorBoundary from './ErrorBoundary';
+import { MyPasswordModal } from './PasswordModals';
 
 const NAV = [
   { section: 'General', items: [['/', 'Resumen', LayoutGrid]] },
@@ -88,6 +89,7 @@ function CompanySwitcher({ onDone }) {
 
 function Sidebar({ onNavigate }) {
   const { company, user, logout, can, perm } = useAuth();
+  const [pwOpen, setPwOpen] = useState(false);
   return (
     <div className="h-full flex flex-col bg-ink text-white">
       <div className="px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-4"><Logo /></div>
@@ -121,6 +123,8 @@ function Sidebar({ onNavigate }) {
           <div className="text-[13px] font-semibold truncate">{user?.name}</div>
           <div className="text-[11.5px] text-white/45 truncate">{user?.email}</div>
         </div>
+        <button onClick={() => setPwOpen(true)} title="Cambiar mi contraseña" className="h-8 w-8 grid place-items-center rounded-lg text-white/50 hover:text-white hover:bg-white/10"><KeyRound size={15} /></button>
+        <MyPasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />
         <button onClick={logout} title="Cerrar sesión" className="h-8 w-8 grid place-items-center rounded-lg text-white/50 hover:text-white hover:bg-white/10"><LogOut size={15} /></button>
       </div>
     </div>

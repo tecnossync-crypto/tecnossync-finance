@@ -19,7 +19,7 @@ async function requireAuth(req, res, next) {
   try { payload = jwt.verify(token, SECRET); } catch { return res.status(401).json({ error: 'Sesión expirada' }); }
 
   const { rows } = await query(
-    `SELECT u.id AS user_id, u.name AS user_name, u.email AS user_email, m.role, c.*
+    `SELECT u.id AS user_id, u.name AS user_name, u.email AS user_email, u.password_changed_at AS pw_changed, m.role, c.*
        FROM users u
        JOIN memberships m ON m.user_id = u.id AND m.company_id = $2
        JOIN companies c ON c.id = m.company_id
@@ -27,7 +27,11 @@ async function requireAuth(req, res, next) {
     [payload.uid, payload.cid]
   );
   if (!rows[0]) return res.status(401).json({ error: 'Sin acceso a esta empresa' });
-  const { user_id, user_name, user_email, role, ...company } = rows[0];
+  const { user_id, user_name, user_email, pw_changed, role, ...company } = rows[0];
+  // sesión iniciada antes del último cambio de contraseña: ya no vale
+  if (pw_changed && payload.iat < Math.floor(new Date(pw_changed).getTime() / 1000)) {
+    return res.status(401).json({ error: 'Tu contraseña cambió. Vuelve a iniciar sesión.' });
+  }
   req.user = { id: user_id, name: user_name, email: user_email };
   req.role = role;
   req.company = company;

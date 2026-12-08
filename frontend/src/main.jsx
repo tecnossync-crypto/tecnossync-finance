@@ -6,7 +6,7 @@ import { AuthProvider, useAuth } from './lib/auth';
 import { ToastProvider, Loading } from './components/ui';
 import Layout from './components/Layout';
 import { reloadOnceForNewVersion } from './components/ErrorBoundary';
-import { Login, Register } from './pages/Auth';
+import { Login, Register, ResetPassword } from './pages/Auth';
 
 // Cada sección se descarga al abrirla: el teléfono carga la app mucho más rápido.
 const page = (load, name = 'default') => lazy(() => load().then((m) => ({ default: m[name] })));
@@ -44,12 +44,14 @@ function App() {
     return (
       <Routes>
         <Route path="/registro" element={<Register />} />
+        <Route path="/restablecer/:token" element={<ResetPassword />} />
         <Route path="*" element={<Login />} />
       </Routes>
     );
   }
   return (
     <Routes>
+      <Route path="/restablecer/:token" element={<ResetPassword />} />
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
         <Route path="facturas" element={<Invoices />} />

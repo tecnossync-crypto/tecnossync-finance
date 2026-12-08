@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { X, Check, AlertTriangle, Loader2 } from 'lucide-react';
 import { money } from '../lib/format';
@@ -99,8 +100,9 @@ export function Modal({ open, onClose, title, children, footer, wide }) {
     return () => window.removeEventListener('keydown', k);
   }, [open, onClose]);
   if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-6">
+  // se monta en <body> para que no herede estilos ni posición de donde se abra (p. ej. el menú lateral)
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-6 text-text">
       <div className="absolute inset-0 bg-ink/50 backdrop-blur-[2px]" onClick={onClose} />
       <div className={cx('relative w-full bg-surface rounded-t-2xl sm:rounded-2xl shadow-pop max-h-[92vh] flex flex-col', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}>
         <header className="flex items-center justify-between gap-3 px-5 sm:px-6 pt-5 pb-3">
@@ -110,7 +112,8 @@ export function Modal({ open, onClose, title, children, footer, wide }) {
         <div className="px-5 sm:px-6 pb-5 overflow-y-auto overscroll-contain">{children}</div>
         {footer && <footer className="flex flex-wrap justify-end gap-2 px-5 sm:px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-line bg-paper/50 sm:rounded-b-2xl">{footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

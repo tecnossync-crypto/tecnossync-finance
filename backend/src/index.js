@@ -21,7 +21,7 @@ app.get('/api/health', (req, res) => res.json({ ok: true }));
 // Freno a fuerza bruta solo en login/registro y contando solo intentos fallidos: /auth/me se llama en
 // cada carga de página y no debe bloquear a quien navega o recarga mucho (p. ej. desde el teléfono).
 const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, skipSuccessfulRequests: true, message: { error: 'Demasiados intentos. Espera unos minutos.' } });
-app.use(['/api/auth/login', '/api/auth/register'], authLimit);
+app.use(['/api/auth/login', '/api/auth/register', '/api/auth/reset', '/api/auth/password'], authLimit);
 app.use('/api/auth', require('./routes/auth'));
 
 const api = express.Router();

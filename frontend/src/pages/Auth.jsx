@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowRight, Building2, Store } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -60,6 +60,7 @@ export function Login() {
   const navigate = useNavigate();
   const [form, setForm] = useState({ email: '', password: '' });
   const [error, setError] = useState(null);
+  const [forgot, setForgot] = useState(false);
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setError(null);
@@ -77,6 +78,12 @@ export function Login() {
         <ErrorBox error={error} />
         <button className="btn-primary w-full h-11" disabled={busy}>Entrar <ArrowRight size={16} /></button>
       </form>
+      <div className="mt-4 text-[13.5px]">
+        <button type="button" className="text-brand font-semibold hover:underline" onClick={() => setForgot(!forgot)}>¿Olvidaste tu contraseña?</button>
+        {forgot && <p className="mt-2 rounded-lg bg-surface border border-line px-3 py-2.5 text-text-muted">
+          Pídele al dueño o administrador de tu empresa que te envíe un enlace para restablecerla (en <b className="text-text">Ajustes → Usuarios</b>, con el ícono de llave). Si eres el dueño, escríbele a soporte de Tecnossync.
+        </p>}
+      </div>
       <p className="mt-8 text-text-muted">¿Primera vez? <Link to="/registro" className="font-semibold text-brand hover:underline">Crea tu empresa gratis</Link></p>
     </Shell>
   );
@@ -122,6 +129,44 @@ export function Register() {
         <button className="btn-primary w-full h-11" disabled={busy}>Crear empresa <ArrowRight size={16} /></button>
       </form>
       <p className="mt-6 text-text-muted">¿Ya tienes cuenta? <Link to="/login" className="font-semibold text-brand hover:underline">Inicia sesión</Link></p>
+    </Shell>
+  );
+}
+
+// Enlace de un solo uso que manda el administrador: la persona elige su contraseña y entra
+export function ResetPassword() {
+  const { token } = useParams();
+  const { applyToken } = useAuth();
+  const navigate = useNavigate();
+  const [info, setInfo] = useState(null);
+  const [bad, setBad] = useState(null);
+  const [f, setF] = useState({ password: '', confirm: '' });
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.get(`/auth/reset/${token}`).then(setInfo).catch(setBad); }, [token]);
+  const mismatch = f.confirm && f.confirm !== f.password;
+  const submit = async (e) => {
+    e.preventDefault(); setBusy(true); setError(null);
+    try { const r = await api.post(`/auth/reset/${token}`, { password: f.password }); await applyToken(r.token); navigate('/', { replace: true }); }
+    catch (err) { setError(err); } finally { setBusy(false); }
+  };
+  return (
+    <Shell>
+      <div className="eyebrow mb-3">Restablecer contraseña</div>
+      {bad ? <>
+        <h2 className="text-[30px] font-semibold leading-tight">Enlace no válido</h2>
+        <div className="mt-6"><ErrorBox error={bad} /></div>
+        <Link to="/" className="btn-ghost mt-6 inline-flex">Ir a iniciar sesión</Link>
+      </> : !info ? <p className="text-text-muted">Verificando enlace…</p> : <>
+        <h2 className="text-[30px] font-semibold leading-tight">Hola, {info.name.split(' ')[0]}</h2>
+        <p className="text-text-muted mt-2">Elige una contraseña nueva para entrar a <b className="text-text">{info.company}</b> con <span className="text-text">{info.email}</span>.</p>
+        <form onSubmit={submit} className="mt-8 space-y-4">
+          <Field label="Contraseña nueva" hint="Mínimo 8 caracteres"><Input type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required /></Field>
+          <Field label="Repite la contraseña" hint={mismatch ? 'No coincide' : undefined}><Input type="password" autoComplete="new-password" value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} required /></Field>
+          <ErrorBox error={error} />
+          <button className="btn-primary w-full h-11" disabled={busy || f.password.length < 8 || f.password !== f.confirm}>Guardar y entrar <ArrowRight size={16} /></button>
+        </form>
+      </>}
     </Shell>
   );
 }
