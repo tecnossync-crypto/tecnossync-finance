@@ -27,6 +27,7 @@ const Budgets = page(() => import('./pages/Budgets'), 'Budgets');
 const BudgetEditor = page(() => import('./pages/Budgets'), 'BudgetEditor');
 const Settings = page(() => import('./pages/Settings'));
 const Recurring = page(() => import('./pages/Recurring'));
+const PayrollPdf = page(() => import('./pages/PayrollPdf'));
 const Statement = page(() => import('./pages/Statement'));
 const Forecast = page(() => import('./pages/Forecast'));
 const Payroll = page(() => import('./pages/Payroll'));
@@ -75,6 +76,7 @@ function App() {
         <Route path="nomina/nueva" element={<PayrollEditor />} />
         <Route path="nomina/:id" element={<PayrollView />} />
         <Route path="nomina/:id/editar" element={<PayrollEditor />} />
+        <Route path="nomina/:id/pdf" element={<PayrollPdf />} />
         <Route path="presupuestos" element={<Budgets />} />
         <Route path="presupuestos/:id" element={<BudgetEditor />} />
         <Route path="contabilidad/catalogo" element={<Accounts />} />

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Plus, Trash2, ArrowLeft, HandCoins, Users, Wallet, Check, Ban, Undo2, Pencil, Copy } from 'lucide-react';
+import { Plus, Trash2, ArrowLeft, HandCoins, Users, Wallet, Check, Ban, Undo2, Pencil, Copy, FileDown, FileText } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { money, dateShort, today, round2 } from '../lib/format';
@@ -366,6 +366,7 @@ export function PayrollView() {
             <Link to={`/nomina/${id}/editar`} className="btn-outline"><Pencil size={15} /> Editar</Link>
             <button className="btn-primary" onClick={() => act(() => api.post(`/payroll/${id}/approve`), 'Distribución aprobada')}><Check size={15} /> Aprobar</button>
           </>}
+          <Link to={`/nomina/${id}/pdf`} className="btn-outline"><FileDown size={15} /> PDF</Link>
           {open && edit && pending.length > 0 && <button className="btn-brand" onClick={() => setPaying('all')}><Wallet size={15} /> Pagar todo ({pending.length})</button>}
           {d.status !== 'void' && d.status !== 'draft' && can('accountant', 'nomina') && <button className="btn-danger" onClick={() => setVoiding(true)}><Ban size={15} /> Anular</button>}
         </div>
@@ -390,7 +391,8 @@ export function PayrollView() {
               <div className="text-[12.5px] text-text-muted mt-1 num">{l.concept || BEN_KINDS[l.beneficiary_kind]} · {l.mode === 'percent' ? `${Number(l.value)} %` : 'fijo'} · bruto {money(l.gross)}{Number(l.deduction) ? ` − ${money(l.deduction)}` : ''}</div>
               <div className="flex items-center justify-between mt-2">
                 <span className="num font-semibold">{money(l.net)}</span>
-                <LineActions l={l} open={open} edit={edit} can={can} onPay={() => setPaying(l)} onUnpay={() => act(() => api.post(`/payroll/${id}/lines/${l.id}/unpay`), 'Pago deshecho')} />
+                <div className="flex items-center gap-1"><Link to={`/nomina/${id}/pdf?persona=${l.id}`} className="btn-ghost btn-sm" title="Comprobante en PDF"><FileText size={14} /></Link>
+                <LineActions l={l} open={open} edit={edit} can={can} onPay={() => setPaying(l)} onUnpay={() => act(() => api.post(`/payroll/${id}/lines/${l.id}/unpay`), 'Pago deshecho')} /></div>
               </div>
               {l.status === 'paid' && <div className="text-[12px] text-text-faint mt-1">{dateShort(l.paid_date)} · {l.bank_name}{l.reference && ` · ${l.reference}`}</div>}
             </div>
@@ -410,7 +412,8 @@ export function PayrollView() {
                   <td>{l.status === 'paid'
                     ? <><Badge tone="ok">Pagado</Badge><div className="text-[11.5px] text-text-faint mt-0.5">{dateShort(l.paid_date)} · {l.bank_name}{l.reference && ` · ${l.reference}`}</div></>
                     : <Badge tone={d.status === 'draft' || d.status === 'void' ? 'neutral' : 'warn'}>{d.status === 'draft' ? 'Sin aprobar' : d.status === 'void' ? 'Anulado' : 'Pendiente'}</Badge>}</td>
-                  <td className="r"><LineActions l={l} open={open} edit={edit} can={can} onPay={() => setPaying(l)} onUnpay={() => act(() => api.post(`/payroll/${id}/lines/${l.id}/unpay`), 'Pago deshecho')} /></td>
+                  <td className="r whitespace-nowrap"><Link to={`/nomina/${id}/pdf?persona=${l.id}`} className="btn-ghost btn-sm" title="Comprobante en PDF"><FileText size={14} /></Link>
+                    <LineActions l={l} open={open} edit={edit} can={can} onPay={() => setPaying(l)} onUnpay={() => act(() => api.post(`/payroll/${id}/lines/${l.id}/unpay`), 'Pago deshecho')} /></td>
                 </tr>
               ))}
             </tbody>

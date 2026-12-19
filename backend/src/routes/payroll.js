@@ -107,7 +107,7 @@ async function load(client, cid, id) {
   const { rows: [d] } = await client.query('SELECT * FROM distributions WHERE id=$1 AND company_id=$2', [id, cid]);
   if (!d) throw new AppError(404, 'Distribución no encontrada');
   const { rows: lines } = await client.query(
-    `SELECT l.*, b.name AS beneficiary_name, b.kind AS beneficiary_kind, b.tax_id, b.bank_info, ba.name AS bank_name
+    `SELECT l.*, b.name AS beneficiary_name, b.kind AS beneficiary_kind, b.tax_id, b.bank_info, b.position, ba.name AS bank_name
        FROM distribution_lines l JOIN beneficiaries b ON b.id=l.beneficiary_id LEFT JOIN bank_accounts ba ON ba.id=l.bank_account_id
       WHERE l.distribution_id=$1 AND l.company_id=$2 ORDER BY l.id`, [id, cid]);
   return { ...d, lines };
