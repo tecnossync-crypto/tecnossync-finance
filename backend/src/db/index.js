@@ -7,6 +7,8 @@ types.setTypeParser(1082, (v) => v);
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL || 'postgres://cuadre:cuadre@localhost:5434/cuadre',
+  // CURRENT_DATE, now()::date y los DEFAULT de fecha en hora de República Dominicana, no UTC
+  options: '-c timezone=America/Santo_Domingo',
 });
 
 const query = (text, params) => pool.query(text, params);

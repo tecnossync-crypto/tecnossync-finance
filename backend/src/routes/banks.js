@@ -1,5 +1,6 @@
 // Bancos, caja y movimientos (depósitos, retiros, transferencias)
 const router = require('express').Router();
+const { today } = require('../lib/dates');
 const { level } = require('../middleware/perms');
 const { query, tx } = require('../db');
 const { allow } = require('../middleware/auth');
@@ -51,7 +52,7 @@ router.post('/', allow('accountant'), async (req, res) => {
       const dop = round(ob * rate);
       const fx = currency !== 'DOP' ? { fx_currency: currency } : {};
       await postEntry(client, req.cid, {
-        date: opening_date || new Date().toISOString().slice(0, 10), userId: req.user.id, source_type: 'bank', source_id: b.id,
+        date: opening_date || today(), userId: req.user.id, source_type: 'bank', source_id: b.id,
         description: `Saldo inicial ${name}${currency !== 'DOP' ? ` (US$ ${ob.toFixed(2)} × ${rate})` : ''}`,
         lines: isLiab
           ? [{ account_id: equity, debit: dop }, { account_id: acc.id, credit: dop, ...(fx.fx_currency && { ...fx, fx_amount: -ob }) }]
@@ -117,7 +118,7 @@ router.post('/movements', allow('operator'), async (req, res) => {
       lines = [{ account_id, debit: dop }, { account_id: from.account_id, credit: dop, ...fxFor(from, -1) }];
     } else throw new AppError(400, 'Tipo inválido');
     return postEntry(client, req.cid, {
-      date: date || new Date().toISOString().slice(0, 10), userId: req.user.id, source_type: 'bank', source_id: from.id,
+      date: date || today(), userId: req.user.id, source_type: 'bank', source_id: from.id,
       description: description || (type === 'transfer' ? 'Transferencia entre cuentas' : type === 'deposit' ? 'Depósito' : 'Retiro'), lines,
     });
   });

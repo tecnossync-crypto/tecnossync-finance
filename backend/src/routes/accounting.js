@@ -1,5 +1,6 @@
 // Catálogo de cuentas, asientos y libro mayor
 const router = require('express').Router();
+const { today } = require('../lib/dates');
 const { query, tx } = require('../db');
 const { allow } = require('../middleware/auth');
 const { AppError, postEntry, voidEntry } = require('../lib/accounting');
@@ -77,7 +78,7 @@ router.post('/entries/:id/void', allow('accountant'), async (req, res) => {
     const { rows: [e] } = await client.query('SELECT * FROM journal_entries WHERE id=$1 AND company_id=$2', [req.params.id, req.cid]);
     if (!e || e.status !== 'posted') throw new AppError(400, 'Asiento no válido');
     if (e.source_type !== 'manual') throw new AppError(400, 'Este asiento lo generó un documento; anula el documento');
-    await voidEntry(client, req.cid, e, new Date().toISOString().slice(0, 10), req.user.id);
+    await voidEntry(client, req.cid, e, today(), req.user.id);
   });
   res.json({ ok: true });
 });

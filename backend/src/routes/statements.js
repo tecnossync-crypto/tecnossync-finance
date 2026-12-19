@@ -1,5 +1,6 @@
 // Estado de cuenta de un cliente (cuentas por cobrar) o proveedor (cuentas por pagar)
 const router = require('express').Router();
+const { today } = require('../lib/dates');
 const { query } = require('../db');
 const { round, AppError } = require('../lib/accounting');
 const { assertContact } = require('../middleware/perms');
@@ -56,9 +57,9 @@ router.get('/:id/statement', async (req, res) => {
   const { rows: [contact] } = await query('SELECT * FROM contacts WHERE id=$1 AND company_id=$2', [req.params.id, req.cid]);
   if (!contact) throw new AppError(404, 'Contacto no encontrado');
   const side = req.query.side === 'supplier' || (!req.query.side && contact.kind === 'supplier') ? 'supplier' : 'customer';
-  const year = new Date().getFullYear();
+  const year = today().slice(0, 4);
   const from = req.query.from || `${year}-01-01`;
-  const to = req.query.to || new Date().toISOString().slice(0, 10);
+  const to = req.query.to || today();
 
   // monedas en que tiene facturas; por defecto pesos si tiene, si no la que tenga
   const { rows: curs } = await query(

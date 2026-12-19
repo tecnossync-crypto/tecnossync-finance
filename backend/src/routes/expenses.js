@@ -6,7 +6,7 @@ const { contactScope, assertContact, guardDoc } = require('../middleware/perms')
 const { upload, resolveFile, relPath } = require('../lib/upload');
 const { round, AppError, postExpense, postPayment, reverseSource } = require('../lib/accounting');
 
-const today = () => new Date().toISOString().slice(0, 10);
+const { today } = require('../lib/dates');
 
 function computeExpense(b) {
   const goods = round(b.goods_amount || 0);

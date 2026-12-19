@@ -6,7 +6,7 @@ const { query, tx } = require('../db');
 const { allow } = require('../middleware/auth');
 const { round, AppError, postEntry, reverseSource } = require('../lib/accounting');
 
-const today = () => new Date().toISOString().slice(0, 10);
+const { today } = require('../lib/dates');
 const KINDS = ['employee', 'contractor', 'partner', 'other'];
 // cuenta del gasto según el tipo de persona (los socios no son gasto: es un retiro de utilidades)
 const EXPENSE_KEY = { employee: ['salaries'], contractor: ['professional_fees'], other: ['professional_fees'], partner: ['drawings'] };

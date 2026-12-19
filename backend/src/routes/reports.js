@@ -1,5 +1,6 @@
 // Estados financieros, antigüedad de saldos, dashboard y formatos DGII (606, 607, 608, resumen IT-1)
 const router = require('express').Router();
+const { today } = require('../lib/dates');
 const { query } = require('../db');
 const { AppError, round } = require('../lib/accounting');
 const { contactScope } = require('../middleware/perms');
@@ -51,7 +52,7 @@ router.get('/income-statement', async (req, res) => {
 });
 
 router.get('/balance-sheet', async (req, res) => {
-  const to = req.query.to || new Date().toISOString().slice(0, 10);
+  const to = req.query.to || today();
   const all = await balances(req.cid, '1900-01-01', to);
   const rows = rollup(all.filter((r) => ['asset', 'liability', 'equity'].includes(r.type)));
   const sum = (t) => round(all.filter((r) => r.type === t && r.is_postable).reduce((s, r) => s + r.balance, 0));
@@ -88,8 +89,7 @@ router.get('/aging/:kind', async (req, res) => {
 
 router.get('/dashboard', async (req, res) => {
   const cid = req.cid;
-  const monthStart = new Date(); monthStart.setDate(1);
-  const ms = monthStart.toISOString().slice(0, 10);
+  const ms = `${today().slice(0, 8)}01`;
   const { rows: series } = await query(
     `SELECT to_char(date_trunc('month', je.date),'YYYY-MM') AS month,
             SUM(CASE WHEN a.type='income' THEN jl.credit - jl.debit ELSE 0 END) AS income,

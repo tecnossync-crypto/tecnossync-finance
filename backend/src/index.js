@@ -1,3 +1,4 @@
+process.env.TZ = 'America/Santo_Domingo'; // fechas locales del servidor en hora de RD (el servidor está en UTC)
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');

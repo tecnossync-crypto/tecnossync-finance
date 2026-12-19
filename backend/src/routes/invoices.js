@@ -4,7 +4,7 @@ const { allow } = require('../middleware/auth');
 const { contactScope, assertContact, guardDoc } = require('../middleware/perms');
 const { round, AppError, postInvoice, postPayment, reverseSource } = require('../lib/accounting');
 
-const today = () => new Date().toISOString().slice(0, 10);
+const { today } = require('../lib/dates');
 
 // Calcula líneas y totales en el servidor (nunca confiar en los totales del cliente)
 function computeTotals(company, items, opts) {
